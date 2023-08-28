@@ -155,6 +155,7 @@ let character1Body = world.createBody({
     direction: false,
     stamina: 2,
     onGround: false,
+    health: 2,
   },
 });
 let character2Body = world.createBody({
@@ -166,6 +167,7 @@ let character2Body = world.createBody({
     direction: true,
     stamina: 2,
     onGround: false,
+    health: 2,
   },
 });
 let dynamicBox = planck.Box(0.5, 0.5);
@@ -309,10 +311,10 @@ function gameLoop(delta) {
     });
     charactersOnPlatform.length = 0;
   }
-
+  // userdatas for each game loop
   let character1UserData = character1Body.getUserData();
-  //console.log(character1UserData);
   let character2UserData = character2Body.getUserData();
+
   if (rightPressed && character1Body.getLinearVelocity().x < 5) {
     character1Body.applyForce(planck.Vec2(70, 0), planck.Vec2(0, 0));
     character1Body.setUserData({ ...character1UserData, direction: true });
@@ -436,16 +438,43 @@ function gameLoop(delta) {
       bulletSprites.pop();
     }
   });
-  if (
-    character1Body.getPosition().y < 0 ||
-    character2Body.getPosition().y < 0
-  ) {
+
+  //reset position when dies, change health
+  if (character1Body.getPosition().y < 0) {
     character1Body.setPosition(planck.Vec2(19, 15.0));
     character1Body.setLinearVelocity(planck.Vec2(0, 0));
     character1Body.setAwake(true);
+    character1Body.setUserData({
+      ...character1Body.getUserData(),
+      health: character1UserData.health - 1,
+    });
+    document.getElementById("health-right").textContent = `${
+      character1Body.getUserData().health
+    }❤`;
+    if (character1Body.getUserData().health == 0) {
+      app.stop();
+      document.getElementById("victory-p").textContent = "Mavi Aldi Eli Helal!";
+      document.getElementById("victory-div").style.display = "flex";
+    }
+  }
+  if (character2Body.getPosition().y < 0) {
     character2Body.setPosition(planck.Vec2(11, 15.0));
     character2Body.setLinearVelocity(planck.Vec2(0, 0));
     character2Body.setAwake(true);
+    character2Body.setUserData({
+      ...character2Body.getUserData(),
+      health: character2UserData.health - 1,
+    });
+    document.getElementById("health-left").textContent = `${
+      character2Body.getUserData().health
+    }❤`;
+    if (character2Body.getUserData().health == 0) {
+      app.stop();
+      document.getElementById("victory-p").textContent =
+        "Kirmizi Aldi Eli Helal!";
+
+      document.getElementById("victory-div").style.display = "flex";
+    }
   }
 
   // turn character sprites based on their direction
@@ -476,7 +505,7 @@ function gameLoop(delta) {
   app.stage.transform.pivot.set(pivotX, pivotY);
   app.stage.transform.position.set(960, 540);
   app.stage.transform.scale.set(scaleFactor, scaleFactor);
-  console.log(scaleFactor);
+  //console.log(scaleFactor);
   stats.end();
 }
 
