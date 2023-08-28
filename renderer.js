@@ -97,6 +97,37 @@ function keyUpHandler(event) {
     sPressed = false;
   }
 }
+let restartButton = document.getElementById("restart-button");
+let maxHealth = 2;
+document.getElementById("health-right").textContent = `${maxHealth}❤`;
+document.getElementById("health-left").textContent = `${maxHealth}❤`;
+restartButton.onclick = () => {
+  character1Body.setPosition(planck.Vec2(19, 15.0));
+  character1Body.setLinearVelocity(planck.Vec2(0, 0));
+  character1Body.setAwake(true);
+  character1Body.setUserData({
+    ...character1Body.getUserData(),
+    direction: false,
+    stamina: 2,
+    onGround: false,
+    health: 2,
+  });
+  document.getElementById("health-right").textContent = `${maxHealth}❤`;
+  character2Body.setPosition(planck.Vec2(11, 15.0));
+  character2Body.setLinearVelocity(planck.Vec2(0, 0));
+  character2Body.setAwake(true);
+  character2Body.setUserData({
+    ...character2Body.getUserData(),
+    direction: true,
+    stamina: 2,
+    onGround: false,
+    health: 2,
+  });
+
+  document.getElementById("health-left").textContent = `${maxHealth}❤`;
+  document.getElementById("victory-div").style.display = "none";
+  app.start();
+};
 
 let app = new PIXI.Application({ width: 1920, height: 1080 });
 document.body.appendChild(app.view);
