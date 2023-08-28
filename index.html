@@ -1,1 +1,26 @@
-asd
+<!--index.html-->
+
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-eval'"
+    />
+    <title>Hello World!</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./dev_dependencies/stats.min.js"></script>
+    <script defer src="./dev_dependencies/init_stats.js"></script>
+    <script defer src="./utils/coordinate-converter.js"></script>
+    <script defer src="./assets/pixi.js"></script>
+    <script defer src="./assets/planck.js"></script>
+    <script defer type="module" src="./renderer.js"></script>
+  </head>
+  <body>
+    <div class="heading">
+      <h1>Fight!!!</h1>
+    </div>
+  </body>
+</html>
