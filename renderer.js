@@ -132,22 +132,22 @@ restartButton.onclick = () => {
 let app = new PIXI.Application({ width: 1920, height: 1080 });
 document.body.appendChild(app.view);
 
-let character1Sprite = PIXI.Sprite.from("./assets/red_character.png");
-let character2Sprite = PIXI.Sprite.from("./assets/blue_character.png");
 let platform1Sprite = PIXI.Sprite.from("./assets/ground.png");
 let platform2Sprite = PIXI.Sprite.from("./assets/ground.png");
 let platform3Sprite = PIXI.Sprite.from("./assets/ground.png");
 let bulletTexture = PIXI.Texture.from("./assets/bullet.png");
+let character1Sprite = PIXI.Sprite.from("./assets/red_character.png");
+let character2Sprite = PIXI.Sprite.from("./assets/blue_character.png");
 character1Sprite.anchor.set(0.5);
 character2Sprite.anchor.set(0.5);
 platform1Sprite.anchor.set(0.5);
 platform2Sprite.anchor.set(0.5);
 platform3Sprite.anchor.set(0.5);
-app.stage.addChild(character1Sprite);
-app.stage.addChild(character2Sprite);
-app.stage.addChild(platform1Sprite);
 app.stage.addChild(platform2Sprite);
 app.stage.addChild(platform3Sprite);
+app.stage.addChild(platform1Sprite);
+app.stage.addChild(character1Sprite);
+app.stage.addChild(character2Sprite);
 
 let gravity = planck.Vec2(0.0, -10.0);
 let world = planck.World({ gravity: gravity });
@@ -450,12 +450,12 @@ function gameLoop(delta) {
     pixiCharacterPos
   ); */
 
-  character1Sprite.position.set(pixiCharacter1Pos.x, pixiCharacter1Pos.y);
-  character2Sprite.position.set(pixiCharacter2Pos.x, pixiCharacter2Pos.y);
   platform1Sprite.position.set(platform1Pos.x, platform1Pos.y);
   platform2Sprite.position.set(platform2Pos.x, platform2Pos.y);
   platform2Sprite.position.set(platform2Pos.x, platform2Pos.y);
   platform3Sprite.position.set(platform3Pos.x, platform3Pos.y);
+  character2Sprite.position.set(pixiCharacter2Pos.x, pixiCharacter2Pos.y);
+  character1Sprite.position.set(pixiCharacter1Pos.x, pixiCharacter1Pos.y);
   //console.log(bulletSprites, bulletBodies);
   bulletBodies.forEach((body, i) => {
     const pos = plankPositionToPixi(body.getPosition());
