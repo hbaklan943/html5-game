@@ -536,6 +536,7 @@ function gameLoop(delta) {
   let scaleFactor = (50 - Math.abs(character1Pos.x - character2Pos.x)) / 30; // adjust 2 numbers for desired magnification
   let pivotX = ((character1Pos.x + character2Pos.x) / 2) * 64;
   let pivotY = ((16.875 - character1Pos.y + 16.875 - character2Pos.y) / 2) * 64;
+  backgroundSprite.scale.set(1.75 / scaleFactor, 1.75 / scaleFactor);
   backgroundSprite.position.set(pivotX, pivotY);
   app.stage.transform.pivot.set(pivotX, pivotY);
   app.stage.transform.position.set(960, 540);
