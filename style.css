@@ -67,3 +67,8 @@ canvas {
 h1 {
   color: bisque;
 }
+
+#startbtn {
+  position: absolute;
+  right: 0;
+}

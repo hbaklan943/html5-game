@@ -1,3 +1,18 @@
+let audio = new Audio("./assets/song.mp3");
+console.log(audio);
+
+const startbtn = document.getElementById("startbtn");
+console.log(startbtn);
+startbtn.onclick = () => {
+  console.log("play");
+  console.log(audio);
+  if (audio.paused) {
+    audio.play();
+  } else {
+    audio.pause();
+  }
+};
+
 document.addEventListener("keydown", keyDownHandler, false);
 document.addEventListener("keyup", keyUpHandler, false);
 const KeyboardHelper = {
