@@ -144,6 +144,7 @@ character2Sprite.anchor.set(0.5);
 platform1Sprite.anchor.set(0.5);
 platform2Sprite.anchor.set(0.5);
 platform3Sprite.anchor.set(0.5);
+backgroundSprite.anchor.set(0.5);
 app.stage.addChild(backgroundSprite);
 app.stage.addChild(platform2Sprite);
 app.stage.addChild(platform3Sprite);
@@ -535,6 +536,7 @@ function gameLoop(delta) {
   let scaleFactor = (50 - Math.abs(character1Pos.x - character2Pos.x)) / 30; // adjust 2 numbers for desired magnification
   let pivotX = ((character1Pos.x + character2Pos.x) / 2) * 64;
   let pivotY = ((16.875 - character1Pos.y + 16.875 - character2Pos.y) / 2) * 64;
+  backgroundSprite.position.set(pivotX, pivotY);
   app.stage.transform.pivot.set(pivotX, pivotY);
   app.stage.transform.position.set(960, 540);
   app.stage.transform.scale.set(scaleFactor, scaleFactor);
