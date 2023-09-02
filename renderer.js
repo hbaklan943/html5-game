@@ -1,18 +1,3 @@
-let audio = new Audio("./assets/song.mp3");
-console.log(audio);
-
-const startbtn = document.getElementById("startbtn");
-console.log(startbtn);
-startbtn.onclick = () => {
-  console.log("play");
-  console.log(audio);
-  if (audio.paused) {
-    audio.play();
-  } else {
-    audio.pause();
-  }
-};
-
 document.addEventListener("keydown", keyDownHandler, false);
 document.addEventListener("keyup", keyUpHandler, false);
 const KeyboardHelper = {
@@ -147,18 +132,18 @@ restartButton.onclick = () => {
 let app = new PIXI.Application({ width: 1920, height: 1080 });
 document.body.appendChild(app.view);
 
-let platform1Sprite = PIXI.Sprite.from("./assets/ground.png");
-let platform2Sprite = PIXI.Sprite.from("./assets/ground.png");
-let platform3Sprite = PIXI.Sprite.from("./assets/ground.png");
+let platform1Sprite = PIXI.Sprite.from("./assets/platform.png");
+let platform2Sprite = PIXI.Sprite.from("./assets/platform.png");
+let platform3Sprite = PIXI.Sprite.from("./assets/platform.png");
 let bulletTexture = PIXI.Texture.from("./assets/bullet.png");
 let character1Sprite = PIXI.Sprite.from("./assets/red_character.png");
 let character2Sprite = PIXI.Sprite.from("./assets/blue_character.png");
-let backgroundSprite = PIXI.Sprite.from("./assets/TALIBAN.jpg");
+let backgroundSprite = PIXI.Sprite.from("./assets/background.jpg");
 character1Sprite.anchor.set(0.5);
 character2Sprite.anchor.set(0.5);
-platform1Sprite.anchor.set(0.5);
-platform2Sprite.anchor.set(0.5);
-platform3Sprite.anchor.set(0.5);
+platform1Sprite.anchor.set(0.5, 0.8);
+platform2Sprite.anchor.set(0.5, 0.8);
+platform3Sprite.anchor.set(0.5, 0.8);
 backgroundSprite.anchor.set(0.5);
 app.stage.addChild(backgroundSprite);
 app.stage.addChild(platform2Sprite);
@@ -305,7 +290,7 @@ world.on("pre-solve", function (contact, oldManifold) {
   }
   if (
     contactingCharacter.getBody().getPosition().y.toFixed(1) ===
-      (contactingPlatform.getBody().getPosition().y + 1).toFixed(1) &&
+    (contactingPlatform.getBody().getPosition().y + 1).toFixed(1) &&
     contactingCharacter.getBody().getLinearVelocity().y === 0
   ) {
     if (!contactingCharacter.getBody().getUserData().onGround) {
@@ -497,9 +482,8 @@ function gameLoop(delta) {
       ...character1Body.getUserData(),
       health: character1UserData.health - 1,
     });
-    document.getElementById("health-right").textContent = `${
-      character1Body.getUserData().health
-    }❤`;
+    document.getElementById("health-right").textContent = `${character1Body.getUserData().health
+      }❤`;
     if (character1Body.getUserData().health == 0) {
       app.stop();
       document.getElementById("victory-p").textContent = "Mavi Aldi Eli Helal!";
@@ -514,9 +498,8 @@ function gameLoop(delta) {
       ...character2Body.getUserData(),
       health: character2UserData.health - 1,
     });
-    document.getElementById("health-left").textContent = `${
-      character2Body.getUserData().health
-    }❤`;
+    document.getElementById("health-left").textContent = `${character2Body.getUserData().health
+      }❤`;
     if (character2Body.getUserData().health == 0) {
       app.stop();
       document.getElementById("victory-p").textContent =
@@ -551,7 +534,7 @@ function gameLoop(delta) {
   let scaleFactor = (50 - Math.abs(character1Pos.x - character2Pos.x)) / 30; // adjust 2 numbers for desired magnification
   let pivotX = ((character1Pos.x + character2Pos.x) / 2) * 64;
   let pivotY = ((16.875 - character1Pos.y + 16.875 - character2Pos.y) / 2) * 64;
-  backgroundSprite.scale.set(1.75 / scaleFactor, 1.75 / scaleFactor);
+  backgroundSprite.scale.set(1 / scaleFactor, 1 / scaleFactor);
   backgroundSprite.position.set(pivotX, pivotY);
   app.stage.transform.pivot.set(pivotX, pivotY);
   app.stage.transform.position.set(960, 540);
