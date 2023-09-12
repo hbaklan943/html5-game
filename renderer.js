@@ -152,7 +152,7 @@ app.stage.addChild(platform1Sprite);
 app.stage.addChild(character1Sprite);
 app.stage.addChild(character2Sprite);
 
-let gravity = planck.Vec2(0.0, -10.0);
+let gravity = planck.Vec2(0.0, -15.0);
 let world = planck.World({ gravity: gravity });
 let platform1Def = {
   position: planck.Vec2(22.5, 10.5),
@@ -208,7 +208,6 @@ let dynamicBox = planck.Box(0.5, 0.5);
 let fixtureDef = {
   shape: dynamicBox,
   density: 1.0,
-  friction: 0.9,
 };
 let character1Fix = character1Body.createFixture(fixtureDef);
 let character2Fix = character2Body.createFixture(fixtureDef);
@@ -259,10 +258,10 @@ world.on("pre-solve", function (contact, oldManifold) {
     let vel = fixB.getBody().getLinearVelocity();
     vel.x =
       vel.x + fixA.getBody().getLinearVelocity().x > 0
-        ? vel.x + 15
-        : vel.x - 15;
+        ? vel.x + 25
+        : vel.x - 25;
     fixB.getBody().setLinearVelocity(vel);
-    destroyedBodies.push(fixB.getBody());
+    destroyedBodies.push(fixA.getBody());
   } else if (fixB.getBody().getType() == "bullet") {
     if (
       fixB.getBody().getUserData().shooterId ===
@@ -272,9 +271,11 @@ world.on("pre-solve", function (contact, oldManifold) {
       return;
     }
     isCharBulletContact = true;
-    let vel = fixA.getBody().getLinearVelocity();
-    vel.x = fixB.getBody().getLinearVelocity().x > 0 ? vel.x + 15 : vel.x - 15;
-    fixA.getBody().setLinearVelocity(vel);
+    /* let vel = fixA.getBody().getLinearVelocity();
+    vel.x = fixB.getBody().getLinearVelocity().x > 0 ? vel.x + 30 : vel.x - 30;
+    fixA.getBody().setLinearVelocity(vel); */
+    let impulse = fixB.getBody().getLinearVelocity().x > 0 ? 25 : -25
+    fixA.getBody().applyLinearImpulse(planck.Vec2(impulse, 0), fixA.getBody().getWorldCenter())
     destroyedBodies.push(fixB.getBody());
   }
   if (!isCharPlatformContact) {
@@ -349,26 +350,55 @@ function gameLoop(delta) {
   let character1UserData = character1Body.getUserData();
   let character2UserData = character2Body.getUserData();
 
-  if (rightPressed && character1Body.getLinearVelocity().x < 5) {
-    character1Body.applyForce(planck.Vec2(70, 0), planck.Vec2(0, 0));
-    character1Body.setUserData({ ...character1UserData, direction: true });
-  }
-  if (dPressed && character2Body.getLinearVelocity().x < 5) {
-    character2Body.applyForce(planck.Vec2(70, 0), planck.Vec2(0, 0));
+  if (dPressed) {
+    let vel = character2Body.getLinearVelocity()
+    let desiredVel = Math.min(vel.x + 0.92, 6)
+    let velChange = desiredVel - vel.x
+    let impulse = character2Body.getMass() * velChange
+    character2Body.applyLinearImpulse(planck.Vec2(impulse, 0), character2Body.getWorldCenter())
     character2Body.setUserData({ ...character2UserData, direction: true });
   }
+  if (aPressed) {
+    let vel = character2Body.getLinearVelocity()
+    let desiredVel = Math.max(vel.x - 0.92, -6)
+    let velChange = desiredVel - vel.x
+    let impulse = character2Body.getMass() * velChange
+    console.log(impulse);
+    character2Body.applyLinearImpulse(planck.Vec2(impulse, 0), character2Body.getWorldCenter())
+    character2Body.setUserData({ ...character2UserData, direction: false });
+  }
+  if (!dPressed && !aPressed) {
+    let vel = character2Body.getLinearVelocity()
+    let velChange = vel.x * 0.95 - vel.x
+    let impulse = character2Body.getMass() * velChange
+    character2Body.applyLinearImpulse(planck.Vec2(impulse, 0), character2Body.getWorldCenter())
+  }
+
+  if (rightPressed && character1Body.getLinearVelocity().x < 5) {
+    let vel = character1Body.getLinearVelocity()
+    let desiredVel = Math.min(vel.x + 0.92, 6)
+    let velChange = desiredVel - vel.x
+    let impulse = character1Body.getMass() * velChange
+    character1Body.applyLinearImpulse(planck.Vec2(impulse, 0), character1Body.getWorldCenter())
+    character1Body.setUserData({ ...character1UserData, direction: true });
+  }
   if (leftPressed && character1Body.getLinearVelocity().x > -5) {
-    character1Body.applyForce(planck.Vec2(-70, 0), planck.Vec2(0, 0));
+    let vel = character1Body.getLinearVelocity()
+    let desiredVel = Math.max(vel.x - 0.92, -6)
+    let velChange = desiredVel - vel.x
+    let impulse = character1Body.getMass() * velChange
+    character1Body.applyLinearImpulse(planck.Vec2(impulse, 0), character1Body.getWorldCenter())
     character1Body.setUserData({ ...character1UserData, direction: false });
   }
-  if (aPressed && character2Body.getLinearVelocity().x > -5) {
-    //console.log("pressing right");
-    character2Body.applyForce(planck.Vec2(-70, 0), planck.Vec2(0, 0));
-    character2Body.setUserData({ ...character2UserData, direction: false });
+  if (!rightPressed && !leftPressed) {
+    let vel = character1Body.getLinearVelocity()
+    let velChange = vel.x * 0.95 - vel.x
+    let impulse = character1Body.getMass() * velChange
+    character1Body.applyLinearImpulse(planck.Vec2(impulse, 0), character1Body.getWorldCenter())
   }
   if (upPressed && !upHolding && character1Body.getUserData().stamina > 0) {
     let vel = character1Body.getLinearVelocity();
-    vel.y = 7;
+    vel.y = 11;
     character1Body.setLinearVelocity(vel);
     character1Body.setUserData({
       ...character1Body.getUserData(),
@@ -380,7 +410,7 @@ function gameLoop(delta) {
   }
   if (wPressed && !wHolding && character2Body.getUserData().stamina > 0) {
     let vel = character2Body.getLinearVelocity();
-    vel.y = 7;
+    vel.y = 11;
     character2Body.setLinearVelocity(vel);
     character2Body.setUserData({
       ...character2Body.getUserData(),
@@ -534,11 +564,11 @@ function gameLoop(delta) {
   let scaleFactor = (50 - Math.abs(character1Pos.x - character2Pos.x)) / 30; // adjust 2 numbers for desired magnification
   let pivotX = ((character1Pos.x + character2Pos.x) / 2) * 64;
   let pivotY = ((16.875 - character1Pos.y + 16.875 - character2Pos.y) / 2) * 64;
-  backgroundSprite.scale.set(1 / scaleFactor, 1 / scaleFactor);
+  //backgroundSprite.scale.set(1 / scaleFactor, 1 / scaleFactor);  // uncomment if you want zoom
   backgroundSprite.position.set(pivotX, pivotY);
   app.stage.transform.pivot.set(pivotX, pivotY);
   app.stage.transform.position.set(960, 540);
-  app.stage.transform.scale.set(scaleFactor, scaleFactor);
+  //app.stage.transform.scale.set(scaleFactor, scaleFactor); // uncomment if you want zoom
   //console.log(scaleFactor);
   stats.end();
 }
