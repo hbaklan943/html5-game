@@ -92,14 +92,15 @@ export function createView() {
     scale: 1 / 3,
     bodyLift: 14, // the body floats this much above the ground so the feet show
     footRestX: [-36, 40], // standing pose, back foot / front foot
-    // Walking (Gun Mayhem style): each foot runs around an ellipse, the two
-    // half a turn apart. On the lower half the foot is on the ground and
-    // moves backwards, on the upper half it lifts and swings forward.
-    stepRadiusX: 34,
-    stepRadiusY: 26,
-    strideM: 0.85, // meters travelled per full foot cycle (no foot sliding)
+    // Walking (Gun Mayhem style): each foot runs around its own ellipse,
+    // centred on its standing position, the two half a turn apart. On the
+    // lower half the foot is on the ground and moves backwards, on the upper
+    // half it lifts and swings forward.
+    stepRadiusX: 16,
+    stepRadiusY: 12,
+    strideM: 1.3, // meters travelled per full foot cycle
     airFeet: [[-34, -12], [40, -26]], // pose while airborne
-    gunX: 0, // gun at the middle of the body
+    gunX: 0, // top edge of the gun (the barrel) at the middle of the body
     gunY: -(14 + 96),
     gunKickX: 26, // recoil: gun slides back and tips up
     gunKickRot: 0.35,
@@ -110,6 +111,14 @@ export function createView() {
   for (const [id, file] of [[1, "red_body.png"], [2, "blue_body.png"]]) {
     const rig = new PIXI.Container();
     rig.visible = false;
+    const body = PIXI.Sprite.from(`./assets/${file}`);
+    body.anchor.set(0.5, 1);
+    body.position.set(0, -CHAR.bodyLift);
+    rig.addChild(body);
+    const gun = PIXI.Sprite.from("./assets/gun.png");
+    gun.anchor.set(63.5 / 128, 0); // horizontal centre, top edge of the barrel
+    rig.addChild(gun);
+    // feet in front of the body
     const feet = [0, 1].map((i) => {
       const f = PIXI.Sprite.from("./assets/foot.png");
       f.anchor.set(0.5, 1);
@@ -117,13 +126,6 @@ export function createView() {
       rig.addChild(f);
       return f;
     });
-    const body = PIXI.Sprite.from(`./assets/${file}`);
-    body.anchor.set(0.5, 1);
-    body.position.set(0, -CHAR.bodyLift);
-    rig.addChild(body);
-    const gun = PIXI.Sprite.from("./assets/gun.png");
-    gun.anchor.set(63.5 / 128, 30 / 84); // centre of the drawn pistol
-    rig.addChild(gun);
     const flash = new PIXI.ColorMatrixFilter();
     // add white to every colour channel (offsets are in 0..1): a white flash
     flash.matrix = flashMatrix;
@@ -240,7 +242,7 @@ export function createView() {
           let ty;
           if (p.onGround) {
             const theta = c.phase + i * Math.PI;
-            const walkX = CHAR.footRestX[i] * 0.4 - CHAR.stepRadiusX * Math.cos(theta);
+            const walkX = CHAR.footRestX[i] - CHAR.stepRadiusX * Math.cos(theta);
             const walkY = -CHAR.stepRadiusY * Math.max(0, Math.sin(theta));
             tx = CHAR.footRestX[i] + (walkX - CHAR.footRestX[i]) * c.walk;
             ty = walkY * c.walk;
