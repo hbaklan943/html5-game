@@ -85,6 +85,8 @@
   --muted: #9a9680;
   --red: #c94a3d;
   --blue: #3f78c8;
+  --green: #5f9e48;
+  --yellow: #d1a531;
   --ok: #8fae5a;
   --f-head: "Saira Condensed", "Arial Narrow", sans-serif;
   --f-body: "IBM Plex Sans", "Segoe UI", sans-serif;
@@ -439,6 +441,12 @@ canvas {
 .slot.team-red {
   --team: var(--red);
 }
+.slot.team-green {
+  --team: var(--green);
+}
+.slot.team-yellow {
+  --team: var(--yellow);
+}
 .slot-team {
   font-family: var(--f-head);
   font-weight: 600;
@@ -570,13 +578,31 @@ body.in-match .hud-top {
 }
 .player-card.team-red {
   --team: var(--red);
+}
+.player-card.team-green {
+  --team: var(--green);
+}
+.player-card.team-yellow {
+  --team: var(--yellow);
+}
+/* cards on the right edge mirror the left ones */
+.card-group-right .player-card {
   border-left: none;
   border-right: 3px solid var(--team);
   align-items: flex-end;
   text-align: right;
 }
-.player-card.absent {
-  opacity: 0.35;
+.player-card.is-out {
+  opacity: 0.4;
+}
+.card-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.card-group-right {
+  align-items: flex-end;
 }
 .card-head {
   display: flex;
@@ -613,7 +639,7 @@ body.in-match .hud-top {
   display: flex;
   gap: 0.35em;
 }
-.player-card.team-red .pips {
+.card-group-right .pips {
   flex-direction: row-reverse;
 }
 .pip {

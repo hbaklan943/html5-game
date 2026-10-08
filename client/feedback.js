@@ -6,7 +6,12 @@ import { SPAWNS } from "../shared/sim.js";
 // meId: the local player's id online (so "you got hit" feels different from
 // "you hit them"); null in local two-player mode.
 
-const TEAM_COLORS = { 1: [0xff4d4d, 0xff8a5c, 0xffd36b], 2: [0x4d8dff, 0x7fd0ff, 0xffffff] };
+const TEAM_COLORS = {
+  1: [0xff4d4d, 0xff8a5c, 0xffd36b],
+  2: [0x4d8dff, 0x7fd0ff, 0xffffff],
+  3: [0x6fbf4f, 0xb6e388, 0xffffff],
+  4: [0xf2c037, 0xffe08a, 0xffffff],
+};
 const SPARK = [0xffffff, 0xfff1a8, 0xffc14d, 0xff7a3d];
 const DUST = [0xe8c9a0, 0xd9b48a, 0xf4e0c0];
 

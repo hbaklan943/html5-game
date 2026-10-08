@@ -72,7 +72,7 @@ function play({ mode, room, name }) {
 function backToMenu({ error, code } = {}) {
   meId = null;
   hud.setYou(0);
-  for (const id of [1, 2]) {
+  for (const id of [1, 2, 3, 4]) {
     hud.setName(id, "—");
     hud.setHealth(id, undefined);
   }

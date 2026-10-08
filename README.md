@@ -12,14 +12,18 @@ npm install
 npm start            # http://localhost:8080
 ```
 
+Odalar 2-4 kişilik, herkes herkese karşı: canı biten elenir (izlemeye geçer), ayakta kalan
+son oyuncu kazanır. Maç ortasında çıkan oyuncu elenmiş sayılır, maç diğerleri için sürer.
+
 Açılışta menü gelir:
-- **Hızlı oyun:** boşta bekleyen biriyle eşleşir, iki kişi olunca 3 saniyelik geri sayımla başlar.
-- **Oda kur:** 5 haneli bir kod üretir; lobideki "Davet linkini kopyala" ile arkadaşına at.
-  İki taraf da "Hazır"a basınca başlar.
+- **Hızlı oyun:** açık bir odaya katılır. İki kişi olunca 8 saniye daha oyuncu beklenir
+  (oda 4 kişi dolarsa hemen), sonra 3 saniyelik geri sayımla başlar.
+- **Oda kur:** 5 haneli bir kod üretir; lobideki "Davet linkini kopyala" ile arkadaşlarına at.
+  En az iki kişiyle, odadaki herkes "Hazır"a basınca başlar. Başlamış maça katılınamaz.
 - **Katıl:** kodu girip özel odaya katıl. Davet linki (`?room=KOD`) kodu kendiliğinden doldurur.
 - **Aynı klavyede 2 kişi** (masaüstünde): sunucusuz local mod; doğrudan `?local` ile de açılır.
 
-Maç sonunda iki taraf da "Rövanş" derse yeni geri sayım başlar.
+Maç sonunda odadaki herkes "Rövanş" derse yeni geri sayım başlar.
 
 Kontroller (online): ok tuşları **veya** WASD; ateş: Shift / Space / J; aşağı tuşu: platformdan in.
 Local: Kırmızı = oklar + Shift, Mavi = WASD + Space.

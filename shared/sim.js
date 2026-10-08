@@ -54,12 +54,16 @@ export const PLATFORMS = [
   { x: 15, y: 6.5 },
 ];
 
-// Player 1 = red (starts right, faces left), player 2 = blue (starts left, faces right)
+// 1 red, 2 blue, 3 green, 4 yellow. Odd ids start on the right facing left.
 export const SPAWNS = {
   1: { x: 19, y: 15, dir: false },
   2: { x: 11, y: 15, dir: true },
+  3: { x: 25, y: 15, dir: false },
+  4: { x: 5, y: 15, dir: true },
 };
-export const PLAYER_IDS = [1, 2];
+export const MAX_PLAYERS = 4;
+export const ALL_PLAYER_IDS = [1, 2, 3, 4];
+export const PLAYER_IDS = [1, 2]; // default (local two-player mode)
 
 // Inputs travel as a small bitmask.
 export const IN_LEFT = 1;
@@ -69,6 +73,8 @@ export const IN_DOWN = 8;
 export const IN_SHOOT = 16;
 
 // endsMatch: false for client-side prediction; only the server decides who won.
+// Free for all: a player who runs out of lives is eliminated (out of the
+// world, watching); the last one standing wins.
 export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } = {}) {
   const world = planck.World({ gravity: planck.Vec2(0, CONFIG.gravity) });
   const players = new Map(); // id -> player
@@ -111,6 +117,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
       // -1 if none. Stays set until the player is fully below it, so a short
       // tap on "down" is enough to fall through.
       dropPlatform: -1,
+      eliminated: false,
     };
     players.set(id, player);
   }
@@ -240,7 +247,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
       if (b.x < CONFIG.bulletMinX || b.x > CONFIG.bulletMaxX) continue;
       let hit = false;
       for (const p of players.values()) {
-        if (p.id === b.owner) continue;
+        if (p.id === b.owner || p.eliminated) continue;
         const pos = p.body.getPosition();
         if (
           Math.abs(b.x - pos.x) < CONFIG.playerHalf + CONFIG.bulletHalfX &&
@@ -258,6 +265,24 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
     }
     bullets = kept;
   }
+
+  function eliminate(p) {
+    p.eliminated = true;
+    p.health = 0;
+    p.body.setLinearVelocity(planck.Vec2(0, 0));
+    p.body.setActive(false); // out of the physics world until reset()
+  }
+
+  // last one standing wins (only once the match has at least two players)
+  function checkWinner(lastOut) {
+    if (!endsMatch || winner || playerIds.length < 2) return;
+    const alive = [...players.values()].filter((p) => !p.eliminated);
+    if (alive.length > 1) return;
+    winner = alive[0]?.id ?? lastOut ?? 0;
+    if (winner) events.push({ type: "win", winner });
+  }
+
+  const active = () => [...players.values()].filter((p) => !p.eliminated);
 
   return {
     get tick() {
@@ -278,15 +303,15 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
     step(inputs, seqs) {
       events = [];
       if (winner) return events;
-      for (const p of players.values()) {
+      for (const p of active()) {
         p.input = inputs[p.id] ?? 0;
         if (seqs) p.seq = seqs[p.id];
         applyInput(p);
       }
       const fallSpeed = new Map();
-      for (const p of players.values()) fallSpeed.set(p.id, -p.body.getLinearVelocity().y);
+      for (const p of active()) fallSpeed.set(p.id, -p.body.getLinearVelocity().y);
       world.step(DT, 8, 3);
-      for (const p of players.values()) {
+      for (const p of active()) {
         const wasOnGround = p.onGround;
         p.onGround = computeGround(p);
         if (p.onGround) p.stamina = CONFIG.maxStamina;
@@ -296,16 +321,14 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
         }
       }
       stepBullets();
-      for (const p of players.values()) {
+      for (const p of active()) {
         const pos = p.body.getPosition();
         if (pos.y < CONFIG.killY || pos.x < CONFIG.killMinX || pos.x > CONFIG.killMaxX) {
           p.health -= 1;
           events.push({ type: "death", target: p.id, x: pos.x, y: pos.y });
           if (p.health <= 0 && endsMatch) {
-            p.health = 0;
-            const other = [...players.keys()].find((id) => id !== p.id);
-            winner = other ?? p.id;
-            events.push({ type: "win", winner });
+            eliminate(p);
+            checkWinner(p.id);
           } else {
             respawn(p);
           }
@@ -315,8 +338,21 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
       return events;
     },
 
+    // a player left mid-match: gone for good; may decide the winner
+    removePlayer(id) {
+      const p = players.get(id);
+      if (!p) return [];
+      events = [];
+      world.destroyBody(p.body);
+      players.delete(id);
+      checkWinner(id);
+      return events;
+    },
+
     reset() {
       for (const p of players.values()) {
+        p.eliminated = false;
+        p.body.setActive(true);
         respawn(p);
         p.health = CONFIG.maxHealth;
         p.upHeld = false;
@@ -346,6 +382,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
         shootHeld: p.shootHeld,
         cooldown: p.cooldown,
         dropPlatform: p.dropPlatform,
+        eliminated: p.eliminated,
       };
     },
 
@@ -362,6 +399,10 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
       p.shootHeld = s.shootHeld;
       p.cooldown = s.cooldown;
       p.dropPlatform = s.dropPlatform;
+      if (!!s.eliminated !== p.eliminated) {
+        p.eliminated = !!s.eliminated;
+        p.body.setActive(!p.eliminated);
+      }
     },
   };
 }

@@ -108,12 +108,25 @@ export function createView() {
   const FEET = 0.5; // body half height, meters (physics box)
   const flashMatrix = [1, 0, 0, 0, 0.85, 0, 1, 0, 0, 0.85, 0, 0, 1, 0, 0.85, 0, 0, 0, 1, 0];
   const characters = {};
-  for (const [id, file] of [[1, "red_body.png"], [2, "blue_body.png"]]) {
+  // green and yellow reuse the blue/red art with a hue shift until they get
+  // their own drawings (greys and white are not affected by a hue rotation)
+  const BODIES = [
+    [1, "red_body.png", 0],
+    [2, "blue_body.png", 0],
+    [3, "blue_body.png", -95],
+    [4, "red_body.png", 48],
+  ];
+  for (const [id, file, hue] of BODIES) {
     const rig = new PIXI.Container();
     rig.visible = false;
     const body = PIXI.Sprite.from(`./assets/${file}`);
     body.anchor.set(0.5, 1);
     body.position.set(0, -CHAR.bodyLift);
+    if (hue) {
+      const tint = new PIXI.ColorMatrixFilter();
+      tint.hue(hue, false);
+      body.filters = [tint];
+    }
     rig.addChild(body);
     const gun = PIXI.Sprite.from("./assets/gun.png");
     gun.anchor.set(63.5 / 128, 0); // horizontal centre, top edge of the barrel

@@ -1,5 +1,5 @@
 /* global planck */
-import { createSim, DT_MS, CONFIG } from "../shared/sim.js";
+import { createSim, DT_MS, CONFIG, ALL_PLAYER_IDS } from "../shared/sim.js";
 import {
   PHASE_PLAYING,
   decodePlayer,
@@ -56,6 +56,8 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
   let epoch = -1;
   let winner = 0;
   let countdown = 0; // ticks left before the round starts
+  let autoStart = 0; // quick-match lobby: ticks until the countdown starts
+  let spectating = false; // we are out of lives: watching the others
   let seq = 0;
   let pending = []; // inputs not yet acked by the server: { seq, bits }
   let prevLocal = null; // predicted local state, previous and current tick
@@ -201,7 +203,12 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
     phase = msg.phase;
     winner = msg.winner;
     countdown = msg.cd ?? 0;
-    for (const id of [1, 2]) hud.setHealth(id, players.get(id)?.health);
+    autoStart = msg.as ?? 0;
+    for (const id of ALL_PLAYER_IDS) {
+      const p = players.get(id);
+      hud.setHealth(id, p ? (p.eliminated ? 0 : p.health) : undefined);
+    }
+    spectating = !!players.get(myId)?.eliminated;
 
     const me = players.get(myId);
     if (!me || !predict) return;
@@ -266,7 +273,7 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
   function localTick() {
     const bits = keyboard.bits(KEYMAP_ANY);
     keyboard.endTick();
-    if (!predict || phase !== PHASE_PLAYING || !curLocal) return;
+    if (!predict || phase !== PHASE_PLAYING || !curLocal || spectating) return;
     seq += 1;
     outbox.push(bits);
     if (outbox.length === 1) outboxFirstSeq = seq;
@@ -301,7 +308,7 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
     const players = [];
     const ahead = Math.min(MAX_EXTRAPOLATE_MS, Math.max(0, renderTime - a.time)) / 1000;
     for (const pa of a.players.values()) {
-      if (pa.id === myId) continue;
+      if (pa.id === myId || pa.eliminated) continue;
       const pb = b?.players.get(pa.id);
       if (pb) {
         players.push(lerpPlayer(pa, pb, t));
@@ -362,7 +369,9 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
     const players = remote.players;
     // `at` = wall clock of this frame, for latency measurements across tabs
     drawnRemote = players[0] ? { ...players[0], at: Date.now() } : null;
-    if (curLocal) {
+    if (spectating) {
+      // out of lives: nothing of ours to draw
+    } else if (curLocal) {
       // Draw our own player slightly *ahead* of the last tick (extrapolate the
       // last tick's motion by the time since), never behind it: interpolating
       // between the last two ticks would show every input one tick late.
@@ -394,7 +403,7 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
       bullets.filter((b) => b.x > CONFIG.bulletMinX && b.x < CONFIG.bulletMaxX)
     );
 
-    if (phase !== "disconnected") ui.update({ phase, winner, countdown });
+    if (phase !== "disconnected") ui.update({ phase, winner, countdown, autoStart });
     hud.setStatus(statusText());
   }
 
@@ -403,7 +412,7 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
     switch (phase) {
       case "playing":
       case "countdown": {
-        const base = `${roomCode} · ${rttMeasured ? Math.round(rtt) : "…"} ms`;
+        const base = `${spectating ? "Elendin · izliyorsun · " : ""}${roomCode} · ${rttMeasured ? Math.round(rtt) : "…"} ms`;
         if (!debug) return base;
         return (
           `${base} | FPS ${Math.round(fps)}` +
