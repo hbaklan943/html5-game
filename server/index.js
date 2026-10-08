@@ -186,6 +186,8 @@ function loop() {
 loop();
 
 server.listen(PORT, HOST, () => {
-  console.log(`listening on http://${HOST}:${PORT}`);
+  // 0.0.0.0 means "all interfaces"; it is not an address a browser can open
+  const shown = HOST === "0.0.0.0" || HOST === "::" ? "localhost" : HOST;
+  console.log(`listening on port ${PORT} -> open http://${shown}:${PORT}`);
   if (LAG_MS || JITTER_MS) console.log(`simulated lag: ${LAG_MS} ms rtt, ${JITTER_MS} ms jitter`);
 });
