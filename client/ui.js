@@ -71,7 +71,10 @@ export function createUi() {
       onPlay({ mode: "join", room, name: readName() });
     };
     $("btn-join").onclick = join;
-    codeInput.onkeydown = (e) => e.key === "Enter" && join();
+    // (an on-handler returning false cancels the key, e.g. Backspace)
+    codeInput.onkeydown = (e) => {
+      if (e.key === "Enter") join();
+    };
     $("btn-local").onclick = onLocal;
     (code ? $("btn-join") : nameInput.value ? $("btn-quick") : nameInput).focus();
   }
