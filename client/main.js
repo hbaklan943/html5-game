@@ -11,7 +11,6 @@ import { createUi } from "./ui.js";
 // Starts at the menu. URL parameters:
 //   ?room=CODE   invite link: the join field is pre-filled
 //   ?local       straight into two players on one keyboard
-//   ?err=CODE    shown on the menu (a failed join reloads with it)
 const params = new URLSearchParams(location.search);
 const view = createView();
 const hud = createHud();
@@ -47,24 +46,43 @@ const touch = isTouchDevice();
 const idle = () => view.draw([], []);
 view.app.ticker.add(idle);
 
+let touchReady = false;
+
 function play({ mode, room, name }) {
   view.app.ticker.remove(idle);
-  if (touch) createTouchControls(keyboard);
+  if (touch && !touchReady) {
+    createTouchControls(keyboard);
+    touchReady = true;
+  }
   startOnline(view, hud, keyboard, feedback, {
     mode,
     room,
     name,
     ui,
     onMe: (id) => (meId = id),
+    onLeave: () => backToMenu(),
     // e.g. unknown room code: back to the menu with the message
-    onFail: (code) => {
-      const url = new URL(location.href);
-      url.search = "";
-      url.searchParams.set("err", code);
-      if (room) url.searchParams.set("room", room);
-      location.href = url.toString();
-    },
+    onFail: (code) => backToMenu({ error: code, code: room }),
   });
+}
+
+// Leave a session without reloading the page: the session already stopped
+// its loops and closed its connection.
+function backToMenu({ error, code } = {}) {
+  meId = null;
+  hud.setYou(0);
+  for (const id of [1, 2]) {
+    hud.setName(id, "—");
+    hud.setHealth(id, undefined);
+  }
+  hud.setStatus("");
+  history.replaceState(null, "", location.pathname);
+  view.app.ticker.add(idle);
+  showMenu({ error, code });
+}
+
+function showMenu({ error, code } = {}) {
+  ui.showMenu({ onPlay: play, onLocal: local, error, code, allowLocal: !touch });
 }
 
 function local() {
@@ -75,11 +93,5 @@ function local() {
 if (params.has("local")) {
   local();
 } else {
-  ui.showMenu({
-    onPlay: play,
-    onLocal: local,
-    error: params.get("err"),
-    code: params.get("room"),
-    allowLocal: !touch,
-  });
+  showMenu({ code: params.get("room") });
 }
