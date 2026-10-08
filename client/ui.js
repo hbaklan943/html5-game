@@ -13,6 +13,13 @@ const ERRORS = {
 };
 
 const $ = (id) => document.getElementById(id);
+// the online mode calls update() every frame: only touch the DOM on change
+const setText = (el, text) => {
+  if (el.textContent !== text) el.textContent = text;
+};
+const setHidden = (el, hidden) => {
+  if (el.hidden !== hidden) el.hidden = hidden;
+};
 
 function store(key, value) {
   try {
@@ -97,27 +104,27 @@ export function createUi() {
     const players = room?.players ?? [];
     const me = players.find((p) => p.id === myId);
     readyWanted = !!me?.ready;
-    $("room-code").textContent = room?.code ?? "-----";
-    $("room-code-box").hidden = !!room?.quick;
-    $("lobby-kicker").textContent = room?.quick ? "Hızlı oyun" : "Özel oda";
+    setText($("room-code"), room?.code ?? "-----");
+    setHidden($("room-code-box"), !!room?.quick);
+    setText($("lobby-kicker"), room?.quick ? "Hızlı oyun" : "Özel oda");
     const full = players.length >= 2;
-    $("lobby-title").textContent = !full
+    setText($("lobby-title"), !full
       ? room?.quick
         ? "Rakip aranıyor"
         : "Rakip bekleniyor"
-      : "Hazır olunca başla";
+      : "Hazır olunca başla");
     for (const slot of document.querySelectorAll(".slot")) {
       const id = Number(slot.dataset.id);
       const p = players.find((pl) => pl.id === id);
       slot.classList.toggle("is-empty", !p);
       slot.classList.toggle("is-ready", !!p?.ready);
-      slot.querySelector(".slot-name").textContent = p ? p.name + (p.id === myId ? " (sen)" : "") : "Bekleniyor…";
-      slot.querySelector(".slot-state").textContent = !p ? "Boş" : p.ready ? "Hazır" : "Bekliyor";
+      setText(slot.querySelector(".slot-name"), p ? p.name + (p.id === myId ? " (sen)" : "") : "Bekleniyor…");
+      setText(slot.querySelector(".slot-state"), !p ? "Boş" : p.ready ? "Hazır" : "Bekliyor");
     }
     const readyBtn = $("btn-ready");
-    readyBtn.hidden = !full || room?.quick;
+    setHidden(readyBtn, !full || !!room?.quick);
     readyBtn.classList.toggle("is-on", readyWanted);
-    readyBtn.textContent = readyWanted ? "Hazırım ✓" : "Hazır";
+    setText(readyBtn, readyWanted ? "Hazırım ✓" : "Hazır");
   }
 
   function renderEnd(winner) {
@@ -126,18 +133,18 @@ export function createUi() {
     const me = players.find((p) => p.id === myId);
     readyWanted = !!me?.ready;
     const won = winner === myId;
-    $("end-kicker").textContent = "Maç sonu";
-    $("end-title").textContent = won ? "Zafer" : "Yenilgi";
+    setText($("end-kicker"), "Maç sonu");
+    setText($("end-title"), won ? "Zafer" : "Yenilgi");
     $("end-title").classList.toggle("is-loss", !won);
     let sub = won ? `${other?.name ?? "Rakip"} yenildi.` : `${other?.name ?? "Rakip"} kazandı.`;
     if (!other) sub = "Rakip oyundan ayrıldı.";
     else if (other.ready && !readyWanted) sub = `${other.name} rövanş istiyor.`;
     else if (readyWanted) sub = "Rakibin onayı bekleniyor…";
-    $("end-sub").textContent = sub;
+    setText($("end-sub"), sub);
     const btn = $("btn-rematch");
-    btn.hidden = !other;
+    setHidden(btn, !other);
     btn.classList.toggle("is-on", readyWanted);
-    btn.textContent = readyWanted ? "Rövanş istendi ✓" : "Rövanş";
+    setText(btn, readyWanted ? "Rövanş istendi ✓" : "Rövanş");
   }
 
   let lastCount = null;
@@ -209,9 +216,9 @@ export function createUi() {
 
   function showMessage(kicker, title, text, withButton = true) {
     show("message");
-    $("message-kicker").textContent = kicker;
-    $("message-title").textContent = title;
-    $("message-text").textContent = text;
-    $("btn-message-menu").hidden = !withButton;
+    setText($("message-kicker"), kicker);
+    setText($("message-title"), title);
+    setText($("message-text"), text);
+    setHidden($("btn-message-menu"), !withButton);
   }
 }

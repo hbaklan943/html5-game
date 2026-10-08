@@ -141,8 +141,10 @@ canvas {
   flex-direction: column;
   gap: 12px;
   width: min(380px, calc(100vw - 32px));
-  max-height: calc(100dvh - 24px);
-  overflow: auto;
+  /* no overflow:auto here: the corner brackets sit 1px outside the panel
+     and would make it scrollable (and the scrollbar would flicker on/off).
+     Very short screens scroll the whole .screen instead. */
+  margin: 12px 0;
   padding: 26px 24px 22px;
   box-sizing: border-box;
   background: var(--panel);
@@ -301,7 +303,8 @@ canvas {
   inset: 0;
   z-index: 5;
   display: grid;
-  place-items: center;
+  place-items: safe center;
+  overflow-y: auto;
   background: radial-gradient(ellipse at center, rgba(12, 13, 9, 0.45) 0%, rgba(12, 13, 9, 0.82) 100%);
 }
 .screen-clear {
@@ -739,5 +742,42 @@ body.is-touch.in-match .touch {
   }
   .room-code {
     font-size: 26px;
+  }
+}
+
+/* very short windows (small phones in landscape) */
+@media (max-height: 400px) {
+  .panel {
+    gap: 6px;
+    margin: 6px 0;
+    padding: 12px 16px 10px;
+  }
+  .brand-kicker,
+  .panel-kicker,
+  .field-label {
+    display: none;
+  }
+  .brand-title {
+    font-size: 32px;
+  }
+  .panel-title {
+    font-size: 22px;
+  }
+  .btn,
+  .field input,
+  .code-input {
+    height: 36px;
+  }
+  .room-code-box {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+  }
+  .room-code {
+    font-size: 22px;
+  }
+  .slot {
+    height: 34px;
   }
 }
