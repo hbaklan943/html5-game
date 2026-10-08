@@ -4,6 +4,8 @@ import { createKeyboard } from "./input.js";
 import { startLocal } from "./local.js";
 import { startOnline } from "./online.js";
 import { createTouchControls, isTouchDevice } from "./touch.js";
+import { createSfx } from "./sfx.js";
+import { createFeedback } from "./feedback.js";
 
 // ?local          -> two players on one keyboard (no server needed)
 // ?room=CODE      -> online, join/create a private room
@@ -12,6 +14,13 @@ const params = new URLSearchParams(location.search);
 const view = createView();
 const hud = createHud();
 const keyboard = createKeyboard();
+const sfx = createSfx();
+hud.bindMute(sfx);
+let meId = null; // set by online mode once the server assigns our player
+const feedback = createFeedback(view, sfx, () => meId);
+// ?debug: trigger effects from the devtools console, e.g.
+//   __fx.handle({ type: "hit", target: 1, owner: 2, x: 19, y: 11.5, dir: 1 })
+if (params.has("debug")) window.__fx = feedback;
 
 // FPS meter (dev tool): only in debug mode, toggled together with F3
 if (typeof stats !== "undefined") {
@@ -27,8 +36,11 @@ if (typeof stats !== "undefined") {
 }
 
 if (params.has("local")) {
-  startLocal(view, hud, keyboard);
+  startLocal(view, hud, keyboard, feedback);
 } else {
   if (isTouchDevice()) createTouchControls(keyboard);
-  startOnline(view, hud, keyboard, { room: params.get("room") || undefined });
+  startOnline(view, hud, keyboard, feedback, {
+    room: params.get("room") || undefined,
+    onMe: (id) => (meId = id),
+  });
 }

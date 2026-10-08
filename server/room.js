@@ -7,6 +7,7 @@ import {
   PHASE_ENDED,
   encodePlayer,
   encodeBullet,
+  encodeEvent,
 } from "../shared/protocol.js";
 
 // Input queue (in ticks). The server consumes exactly one input per player
@@ -36,7 +37,7 @@ export class Room {
     this.phase = PHASE_WAITING;
     this.epoch = 0;
     this.tick = 0; // monotonic, survives sim resets; drives client clocks
-    this.hits = []; // [owner, seq] of bullets that hit since the last snapshot
+    this.events = []; // encoded sim events since the last snapshot
   }
 
   get isFull() {
@@ -134,7 +135,8 @@ export class Room {
         seqs[c.id] = c.ack;
       }
       for (const e of this.sim.step(inputs, seqs)) {
-        if (e.type === "hit") this.hits.push([e.owner, e.seq]);
+        const enc = encodeEvent(e);
+        if (enc) this.events.push(enc);
       }
       if (this.sim.winner) this.phase = PHASE_ENDED;
     }
@@ -155,9 +157,9 @@ export class Room {
       winner: this.sim.winner,
       players,
       bullets: this.sim.bullets.map(encodeBullet),
-      hits: this.hits,
+      ev: this.events,
     });
-    this.hits = [];
+    this.events = [];
     for (const c of this.clients.values()) {
       if (c.ws.readyState === c.ws.OPEN) c.ws.send(msg);
     }

@@ -176,6 +176,8 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
 
     const up = (inp & IN_UP) !== 0;
     if (up && !player.upHeld && player.stamina > 0) {
+      const pos = player.body.getPosition();
+      events.push({ type: "jump", id: player.id, x: pos.x, y: pos.y, double: !player.onGround });
       vy = CONFIG.jumpSpeed;
       player.stamina -= 1;
       player.onGround = false;
@@ -246,7 +248,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
           const v = p.body.getLinearVelocity();
           const push = b.vx > 0 ? CONFIG.knockback : -CONFIG.knockback;
           p.body.setLinearVelocity(planck.Vec2(v.x + push, v.y));
-          events.push({ type: "hit", target: p.id, owner: b.owner, seq: b.seq });
+          events.push({ type: "hit", target: p.id, owner: b.owner, seq: b.seq, x: b.x, y: b.y, dir: Math.sign(b.vx) });
           hit = true;
           break;
         }
@@ -269,6 +271,9 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
     players,
 
     // inputs: { [playerId]: bitmask }, seqs: optional { [playerId]: input seq }
+    // Returns what happened this tick (for sounds and effects; no game state):
+    //   shot {owner,x,y,vx}  hit {target,owner,seq,x,y,dir}  jump {id,x,y,double}
+    //   land {id,x,y,speed}  death {target,x,y}  win {winner}
     step(inputs, seqs) {
       events = [];
       if (winner) return events;
@@ -277,17 +282,24 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
         if (seqs) p.seq = seqs[p.id];
         applyInput(p);
       }
+      const fallSpeed = new Map();
+      for (const p of players.values()) fallSpeed.set(p.id, -p.body.getLinearVelocity().y);
       world.step(DT, 8, 3);
       for (const p of players.values()) {
+        const wasOnGround = p.onGround;
         p.onGround = computeGround(p);
         if (p.onGround) p.stamina = CONFIG.maxStamina;
+        if (p.onGround && !wasOnGround) {
+          const pos = p.body.getPosition();
+          events.push({ type: "land", id: p.id, x: pos.x, y: pos.y, speed: fallSpeed.get(p.id) });
+        }
       }
       stepBullets();
       for (const p of players.values()) {
         const pos = p.body.getPosition();
         if (pos.y < CONFIG.killY || pos.x < CONFIG.killMinX || pos.x > CONFIG.killMaxX) {
           p.health -= 1;
-          events.push({ type: "death", target: p.id });
+          events.push({ type: "death", target: p.id, x: pos.x, y: pos.y });
           if (p.health <= 0 && endsMatch) {
             p.health = 0;
             const other = [...players.keys()].find((id) => id !== p.id);
