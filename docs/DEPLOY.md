@@ -52,8 +52,12 @@ Script: Node 22'yi kurar, VM'in kendi güvenlik duvarında 8080'i açar, kodu ç
 systemd servisi olarak başlatır (reboot'ta otomatik başlar, çökerse yeniden başlar) ve sonunda
 açman gereken adresi yazar: `http://<VM_IP>:8080/?room=TEST`
 
-**Güncelleme:** aynı script'i tekrar çalıştır: `bash html5-game-web/deploy/setup.sh`
-**Log:** `journalctl -u fight -f`
+**Güncelleme otomatik:** sunucu her dakika GitHub'daki `master`'ı kontrol eder, yeni commit
+varsa çeker. Sadece istemci dosyaları değiştiyse sayfayı yenilemek yeter (süren maçlar kopmaz);
+sunucu kodu değiştiyse oyun sunucusu yeniden başlatılır.
+Elle güncellemek ya da kurulumu tazelemek için: `bash html5-game-web/deploy/setup.sh`
+
+**Log:** `journalctl -u fight -f` · otomatik güncelleme: `journalctl -u fight-update -f`
 
 ## 3. (Sonra) HTTPS
 
