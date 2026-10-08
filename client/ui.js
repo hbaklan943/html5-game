@@ -60,14 +60,40 @@ async function copyText(text) {
 }
 
 export function createUi() {
-  const screens = ["menu", "lobby", "countdown", "end", "message"].map((n) => $(`screen-${n}`));
+  const screens = ["menu", "lobby", "countdown", "end", "message", "confirm"].map((n) => $(`screen-${n}`));
   let current = null;
   function show(name) {
     if (current === name) return;
     current = name;
     for (const s of screens) s.hidden = s.id !== `screen-${name}`;
-    document.body.classList.toggle("in-match", name === null || name === "countdown");
+    // the quit confirmation floats over a running match (online cannot pause)
+    document.body.classList.toggle("in-match", name === null || name === "countdown" || name === "confirm");
   }
+
+  // ------------------------------------------------------------ quit during a match
+  let confirmOpen = false;
+  function openConfirm() {
+    if (current !== null && current !== "countdown") return; // only from a match
+    confirmOpen = true;
+    show("confirm");
+    $("btn-confirm-stay").focus();
+  }
+  function closeConfirm() {
+    if (!confirmOpen) return;
+    confirmOpen = false;
+    show(null);
+  }
+  $("quit-button").onclick = openConfirm;
+  $("btn-confirm-stay").onclick = closeConfirm;
+  $("btn-confirm-quit").onclick = () => {
+    confirmOpen = false;
+    onLeave();
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.target instanceof HTMLInputElement) return;
+    if (confirmOpen) closeConfirm();
+    else openConfirm();
+  });
 
   // ------------------------------------------------------------ menu
   const nameInput = $("name-input");
@@ -193,9 +219,10 @@ export function createUi() {
     showMenu,
 
     // online session wiring
-    bindRoom({ ready, leave }) {
+    bindRoom({ ready, leave, quitText }) {
       onReady = ready;
       onLeave = leave;
+      setText($("confirm-text"), quitText ?? "Odadan ayrılırsın; rakibin lobiye döner.");
     },
     setMe(id) {
       myId = id;
@@ -208,6 +235,9 @@ export function createUi() {
     },
     // called every frame by the online mode with the latest server state
     update({ phase, winner, countdown }) {
+      // keep the quit question up while the match runs underneath
+      if (confirmOpen && (phase === "playing" || phase === "countdown")) return;
+      confirmOpen = false;
       if (phase === "connecting") {
         showMessage("Bağlantı", "Sunucuya bağlanılıyor…", "", false);
       } else if (phase === "waiting" || phase === "lobby") {
@@ -227,6 +257,7 @@ export function createUi() {
     showMessage,
     // local mode: no menu screens during play
     hideAll() {
+      confirmOpen = false;
       show(null);
     },
     // local mode end screen (no rematch handshake)

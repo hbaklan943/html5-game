@@ -71,29 +71,30 @@ export function createTouchControls(keyboard) {
     cluster.addEventListener("lostpointercapture", end);
   }
   root.addEventListener("contextmenu", (e) => e.preventDefault());
+}
 
-  // Fullscreen hides the browser bars; on Android it can also lock landscape.
-  // (iPhone Safari has no fullscreen API for pages, so no button there.)
+// Small fullscreen button for phones, shown on every screen (menu, lobby,
+// match) while not in fullscreen. Fullscreen hides the browser bars; on
+// Android it can also lock landscape. iPhone Safari has no fullscreen API
+// for pages, so there is no button there.
+export function createFullscreenButton() {
   const el = document.documentElement;
-  if (el.requestFullscreen) {
-    const fs = document.createElement("button");
-    fs.className = "touch-fullscreen";
-    fs.textContent = "⛶ Tam ekran";
-    fs.addEventListener("click", async () => {
-      try {
-        if (document.fullscreenElement) {
-          await document.exitFullscreen();
-        } else {
-          await el.requestFullscreen({ navigationUI: "hide" });
-          await screen.orientation?.lock?.("landscape");
-        }
-      } catch {
-        // not allowed on this device; the game still works without it
-      }
-    });
-    document.addEventListener("fullscreenchange", () => {
-      fs.textContent = document.fullscreenElement ? "Tam ekrandan çık" : "⛶ Tam ekran";
-    });
-    root.appendChild(fs);
-  }
+  if (!el.requestFullscreen) return;
+  const fs = document.createElement("button");
+  fs.className = "fullscreen-button";
+  fs.type = "button";
+  fs.innerHTML =
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4"/></svg><span>Tam ekran</span>';
+  fs.addEventListener("click", async () => {
+    try {
+      await el.requestFullscreen({ navigationUI: "hide" });
+      await screen.orientation?.lock?.("landscape");
+    } catch {
+      // not allowed on this device; the game still works without it
+    }
+  });
+  const sync = () => (fs.hidden = !!document.fullscreenElement);
+  document.addEventListener("fullscreenchange", sync);
+  sync();
+  document.body.appendChild(fs);
 }

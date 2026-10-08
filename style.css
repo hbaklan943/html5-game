@@ -286,15 +286,60 @@ canvas {
 
 .icon-button {
   pointer-events: auto;
-  width: 34px;
-  height: 30px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
   padding: 0;
-  font-size: 15px;
-  line-height: 1;
+  color: var(--muted);
   background: var(--panel-soft);
   border: 1px solid var(--line);
   border-radius: 0;
+  opacity: 0.8;
   cursor: pointer;
+}
+.icon-button:hover {
+  color: var(--text);
+  opacity: 1;
+}
+.icon-button svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+/* phones: fullscreen shortcut, quiet, bottom centre, on every screen */
+.fullscreen-button {
+  position: fixed;
+  left: 50%;
+  bottom: var(--safe-b);
+  z-index: 6;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font-family: var(--f-head);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: rgba(18, 20, 14, 0.55);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  opacity: 0.75;
+}
+.fullscreen-button svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
 
 /* ------------------------------------------------------------ screens */
@@ -503,6 +548,10 @@ body.in-match .hud-top {
 #status:empty {
   display: none;
 }
+.hud-buttons {
+  display: flex;
+  gap: 6px;
+}
 
 .player-card {
   --team: var(--text);
@@ -673,24 +722,6 @@ body.is-touch.in-match .touch {
 .tbtn.label {
   font-size: calc(var(--btn) * 0.22);
   letter-spacing: 0.12em;
-}
-
-.touch-fullscreen {
-  position: absolute;
-  left: 50%;
-  bottom: var(--safe-b);
-  transform: translateX(-50%);
-  pointer-events: auto;
-  padding: 0.45em 0.9em;
-  font-family: var(--f-head);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
-  background: rgba(18, 20, 14, 0.5);
-  border: 1px solid var(--line);
-  border-radius: 0;
 }
 
 /* phones held upright: the game is landscape only */

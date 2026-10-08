@@ -3,7 +3,7 @@ import { createHud } from "./hud.js";
 import { createKeyboard } from "./input.js";
 import { startLocal } from "./local.js";
 import { startOnline } from "./online.js";
-import { createTouchControls, isTouchDevice } from "./touch.js";
+import { createTouchControls, createFullscreenButton, isTouchDevice } from "./touch.js";
 import { createSfx } from "./sfx.js";
 import { createFeedback } from "./feedback.js";
 import { createUi } from "./ui.js";
@@ -41,6 +41,7 @@ if (typeof stats !== "undefined") {
 
 const ui = createUi();
 const touch = isTouchDevice();
+if (touch) createFullscreenButton();
 
 // behind the menu: the empty arena
 const idle = () => view.draw([], []);

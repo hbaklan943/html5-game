@@ -33,7 +33,12 @@
       </div>
       <div class="hud-center">
         <p id="status"></p>
-        <button id="mute-button" class="icon-button" type="button" title="Ses (M)">🔊</button>
+        <div class="hud-buttons">
+          <button id="mute-button" class="icon-button" type="button" title="Ses (M)"></button>
+          <button id="quit-button" class="icon-button" type="button" title="Maçtan çık (Esc)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
       </div>
       <div class="player-card team-red" id="card-1">
         <div class="card-head">
@@ -105,6 +110,16 @@
         <p class="end-sub" id="end-sub"></p>
         <button class="btn btn-primary" id="btn-rematch" type="button">Rövanş</button>
         <button class="btn btn-ghost" id="btn-end-menu" type="button">Menüye dön</button>
+      </div>
+    </div>
+
+    <div class="screen" id="screen-confirm" hidden>
+      <div class="panel message-panel">
+        <span class="panel-kicker">Çıkış</span>
+        <h2 class="panel-title">Maçtan çıkılsın mı?</h2>
+        <p class="end-sub" id="confirm-text">Odadan ayrılırsın; rakibin lobiye döner.</p>
+        <button class="btn btn-primary" id="btn-confirm-stay" type="button">Devam et</button>
+        <button class="btn btn-ghost" id="btn-confirm-quit" type="button">Çık</button>
       </div>
     </div>
 
