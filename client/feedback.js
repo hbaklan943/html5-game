@@ -47,29 +47,28 @@ export function createFeedback(view, sfx, getMeId = () => null) {
         }
         break;
       }
+      // Jump / land: kept subtle on purpose (a slight squash, a little dust).
       case "jump": {
-        view.squash(e.id, 0.72, 1.32);
+        view.squash(e.id, 0.95, 1.05);
         const feet = e.y - 0.5;
         if (e.double) {
-          // ring of puffs under the feet
-          for (let i = 0; i < 10; i++) {
-            const a = Math.PI + (i / 9) * Math.PI;
-            view.burst(e.x, feet, { count: 1, angle: a, spread: 0.1, speed: 4, size: 0.12, life: 0.3, gravity: 0, drag: 6, colors: [0xffffff, 0xdff3ff] });
-          }
+          view.burst(e.x, feet, { count: 4, angle: -Math.PI / 2, spread: 1.6, speed: 1.5, size: 0.07, life: 0.22, gravity: 0, drag: 6, colors: [0xe8e8e8] });
           sfx.doubleJump(pan(e.x));
         } else {
-          view.burst(e.x, feet, { count: 5, angle: Math.PI / 2, spread: 2.4, speed: 2.5, size: 0.12, life: 0.3, gravity: -2, colors: DUST });
+          view.burst(e.x, feet, { count: 3, angle: Math.PI / 2, spread: 2.4, speed: 1.2, size: 0.06, life: 0.2, gravity: -2, colors: DUST });
           sfx.jump(pan(e.x));
         }
         break;
       }
       case "land": {
         const s = Math.max(0.15, Math.min(1, e.speed / 16));
-        view.squash(e.id, 1 + 0.4 * s, 1 - 0.32 * s);
-        const feet = e.y - 0.5;
-        view.burst(e.x - 0.3, feet, { count: Math.round(3 + 7 * s), angle: Math.PI * 0.95, spread: 0.5, speed: 2 + 4 * s, size: 0.13, life: 0.35, gravity: -3, drag: 5, colors: DUST });
-        view.burst(e.x + 0.3, feet, { count: Math.round(3 + 7 * s), angle: Math.PI * 0.05, spread: 0.5, speed: 2 + 4 * s, size: 0.13, life: 0.35, gravity: -3, drag: 5, colors: DUST });
-        if (s > 0.75) view.shake(0.08 * s);
+        view.squash(e.id, 1 + 0.08 * s, 1 - 0.07 * s);
+        if (s > 0.4) {
+          const feet = e.y - 0.5;
+          const n = Math.round(1 + 3 * s);
+          view.burst(e.x - 0.25, feet, { count: n, angle: Math.PI * 0.95, spread: 0.4, speed: 1 + 1.5 * s, size: 0.06, life: 0.22, gravity: -2, drag: 6, colors: DUST });
+          view.burst(e.x + 0.25, feet, { count: n, angle: Math.PI * 0.05, spread: 0.4, speed: 1 + 1.5 * s, size: 0.06, life: 0.22, gravity: -2, drag: 6, colors: DUST });
+        }
         sfx.land(pan(e.x), s);
         break;
       }

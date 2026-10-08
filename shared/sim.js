@@ -24,7 +24,7 @@ export const CONFIG = {
   maxHealth: 2,
   shootCooldown: 0.2, // seconds
   bulletSpeed: 15,
-  muzzleY: 0.17, // bullets leave at barrel height (gun drawn mid-body), meters above centre
+  muzzleY: 0.02, // bullets leave at barrel height (barrel at mid-body), meters above centre
   knockback: 25,
   playerHalf: 0.5,
   bulletHalfX: 0.4,
