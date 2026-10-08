@@ -42,8 +42,10 @@ const CORRECTION_HALF_LIFE_MS = 60;
 const PING_INTERVAL_MS = 1000;
 const RTT_SAMPLES = 5;
 
-// mode: "quick" | "create" | "join"; ui: client/ui.js; onFail(errorCode)
-export function startOnline(view, hud, keyboard, feedback, { mode, room, name, ui, onMe, onFail }) {
+// mode: "quick" | "create" | "join"; ui: client/ui.js
+// onLeave(): the player left (back to the menu); onFail(errorCode): could not join.
+// Returns { stop } (everything this session started is torn down).
+export function startOnline(view, hud, keyboard, feedback, { mode, room, name, ui, onMe, onLeave, onFail }) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${proto}//${location.host}/ws`);
 
@@ -80,12 +82,13 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
   let tickScale = 1; // >1: ticks slower than real time (time dilation)
   let fps = 60;
   let debug = new URLSearchParams(location.search).has("debug");
-  window.addEventListener("keydown", (e) => {
+  const onKey = (e) => {
     if (e.code === "F3") {
       e.preventDefault();
       debug = !debug;
     }
-  });
+  };
+  window.addEventListener("keydown", onKey);
 
   const send = (msg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
 
@@ -94,13 +97,15 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
     // ping often while the estimate is still forming, then once a second
     let pings = 0;
     const ping = () => {
+      if (leaving) return;
       send({ t: "ping", c: performance.now() });
       pings += 1;
-      setTimeout(ping, pings < RTT_SAMPLES * 2 ? 250 : PING_INTERVAL_MS);
+      pingTimer = setTimeout(ping, pings < RTT_SAMPLES * 2 ? 250 : PING_INTERVAL_MS);
     };
     ping();
   });
   let leaving = false;
+  let pingTimer = 0;
   ws.addEventListener("close", () => {
     phase = "disconnected";
     if (!leaving) ui.showMessage("Bağlantı", "Bağlantı koptu", "Sunucuyla bağlantı kesildi.");
@@ -108,12 +113,12 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
   ui.bindRoom({
     ready: (v) => send({ t: "ready", v }),
     leave: () => {
-      leaving = true;
-      ws.close();
-      location.href = location.pathname; // back to a fresh menu
+      stop();
+      onLeave?.();
     },
   });
   ws.addEventListener("message", (ev) => {
+    if (leaving) return;
     const msg = JSON.parse(ev.data);
     if (msg.t === "snap") onSnapshot(msg);
     else if (msg.t === "pong") {
@@ -137,7 +142,7 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
       ui.setRoom(msg);
       for (const p of msg.players) hud.setName(p.id, p.name);
     } else if (msg.t === "error") {
-      leaving = true;
+      stop();
       onFail?.(msg.code);
     }
   });
@@ -336,10 +341,11 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
       outbox = [];
     }
   }
-  setInterval(pump, 4);
+  const pumpTimer = setInterval(pump, 4);
 
   let lastFrame = performance.now();
-  view.app.ticker.add(() => {
+  view.app.ticker.add(frame);
+  function frame() {
     const now = performance.now();
     const frameMs = now - lastFrame;
     lastFrame = now;
@@ -390,7 +396,8 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
 
     if (phase !== "disconnected") ui.update({ phase, winner, countdown });
     hud.setStatus(statusText());
-  });
+  }
+
 
   function statusText() {
     switch (phase) {
@@ -410,4 +417,18 @@ export function startOnline(view, hud, keyboard, feedback, { mode, room, name, u
         return "";
     }
   }
+
+  let stopped = false;
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    leaving = true;
+    clearInterval(pumpTimer);
+    clearTimeout(pingTimer);
+    view.app.ticker.remove(frame);
+    window.removeEventListener("keydown", onKey);
+    if (ws.readyState <= WebSocket.OPEN) ws.close();
+  }
+
+  return { stop };
 }

@@ -31,6 +31,34 @@ function store(key, value) {
   return null;
 }
 
+// navigator.clipboard only exists on secure pages (https / localhost); the
+// game is usually opened over plain http, so fall back to execCommand.
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fall through to the old way
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
+  document.body.appendChild(area);
+  area.select();
+  area.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
 export function createUi() {
   const screens = ["menu", "lobby", "countdown", "end", "message"].map((n) => $(`screen-${n}`));
   let current = null;
@@ -53,6 +81,9 @@ export function createUi() {
   }
 
   function showMenu({ onPlay, onLocal, error, code, allowLocal = true }) {
+    room = null;
+    myId = 0;
+    readyWanted = false;
     show("menu");
     $("menu-error").hidden = !error;
     $("menu-error").textContent = ERRORS[error] ?? error ?? "";
@@ -94,13 +125,9 @@ export function createUi() {
   $("btn-copy").onclick = async () => {
     const url = new URL(location.href);
     url.search = `?room=${room?.code ?? ""}`;
-    try {
-      await navigator.clipboard.writeText(url.toString());
-      $("btn-copy").textContent = "Kopyalandı";
-    } catch {
-      $("btn-copy").textContent = url.toString();
-    }
-    setTimeout(() => ($("btn-copy").textContent = "Davet linkini kopyala"), 2000);
+    const ok = await copyText(url.toString());
+    setText($("btn-copy"), ok ? "Kopyalandı" : "Kopyalanamadı");
+    setTimeout(() => setText($("btn-copy"), "Davet linkini kopyala"), 2000);
   };
 
   function renderLobby() {
