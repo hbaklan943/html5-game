@@ -22,35 +22,38 @@ Not: Oracle, uzun süre neredeyse hiç CPU kullanmayan Always Free makineleri ge
 ("idle instance reclamation"). Hesabı Pay-As-You-Go'ya yükseltmek (free limitler içinde
 kaldıkça yine ücretsiz) bunu engeller.
 
-## 2. Sunucuyu kur (SSH ile bağlanıp)
+## 2. Sunucuyu kur (tek komut)
 
-```bash
-ssh -i <indirdigin-key> ubuntu@<VM_IP>
+**Bağlan** (Windows PowerShell; OpenSSH Windows 10/11'de hazır gelir):
 
-# Node 22
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt-get install -y nodejs git
+```powershell
+# indirdiğin private key'i taşı ve izinlerini daralt (yoksa ssh "UNPROTECTED PRIVATE KEY" der)
+mkdir $HOME\.ssh -Force
+move $HOME\Downloads\ssh-key-*.key $HOME\.ssh\oracle.key
+icacls $HOME\.ssh\oracle.key /inheritance:r /grant:r "$($env:USERNAME):(R)"
 
-# Ubuntu image'ında Oracle'ın kendi iptables kuralları var; portu orada da aç
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 8080 -j ACCEPT
-sudo netfilter-persistent save
-
-# Kod
-git clone https://github.com/hbaklan943/html5-game-web.git
-cd html5-game-web
-git checkout claude/practical-edison-m23lga
-npm ci --omit=dev
-
-# Servis olarak çalıştır (reboot'ta otomatik başlar, çökerse yeniden başlar)
-sudo cp deploy/fight.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now fight
+ssh -i $HOME\.ssh\oracle.key ubuntu@<VM_IP>
 ```
 
-Oyna: `http://<VM_IP>:8080/?room=ABC`
+**Kur** (sunucuda, bağlandıktan sonra):
 
-Güncelleme: `cd ~/html5-game-web && git pull && npm ci --omit=dev && sudo systemctl restart fight`
-Log: `journalctl -u fight -f`
+```bash
+git config --global credential.helper store
+git clone -b claude/practical-edison-m23lga https://github.com/hbaklan943/html5-game-web.git
+bash html5-game-web/deploy/setup.sh
+```
+
+Repo private ise `git clone` kullanıcı adı ve parola sorar: kullanıcı adı GitHub adın, **parola
+yerine bir token** gir (GitHub → Settings → Developer settings → Fine-grained tokens → Generate:
+sadece bu repo, Permissions → Contents: **Read-only**). `credential.helper store` sayesinde bir daha
+sormaz (token sunucuda düz metin saklanır; sadece okuma izni olduğu için risk düşük).
+
+Script: Node 22'yi kurar, VM'in kendi güvenlik duvarında 8080'i açar, kodu çeker, oyunu
+systemd servisi olarak başlatır (reboot'ta otomatik başlar, çökerse yeniden başlar) ve sonunda
+açman gereken adresi yazar: `http://<VM_IP>:8080/?room=TEST`
+
+**Güncelleme:** aynı script'i tekrar çalıştır: `bash html5-game-web/deploy/setup.sh`
+**Log:** `journalctl -u fight -f`
 
 ## 3. (Sonra) HTTPS
 
