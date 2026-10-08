@@ -1,10 +1,15 @@
 import { planck } from "./planck.js";
 import { createSim, PLAYER_IDS } from "../shared/sim.js";
+import { TICK_RATE } from "../shared/sim.js";
 import {
   SNAPSHOT_EVERY_TICKS,
   PHASE_WAITING,
+  PHASE_LOBBY,
+  PHASE_COUNTDOWN,
   PHASE_PLAYING,
   PHASE_ENDED,
+  COUNTDOWN_SECONDS,
+  cleanName,
   encodePlayer,
   encodeBullet,
   encodeEvent,
@@ -29,9 +34,12 @@ const MAX_EXCESS_QUEUE = 12; // hard cap above target (e.g. a tab resuming after
 const MAX_REPEAT_TICKS = 6;
 
 export class Room {
+  // isPublic: quick-match room; it starts the countdown as soon as two
+  // players are in. Private rooms wait until both press ready.
   constructor(code, isPublic) {
     this.code = code;
     this.isPublic = isPublic;
+    this.countdown = 0; // ticks left in PHASE_COUNTDOWN
     this.sim = createSim(planck);
     this.clients = new Map(); // playerId -> client
     this.phase = PHASE_WAITING;
@@ -48,11 +56,17 @@ export class Room {
     return this.clients.size === 0;
   }
 
-  addClient(ws) {
-    const id = PLAYER_IDS.find((pid) => !this.clients.has(pid));
+  nextFreeId() {
+    return PLAYER_IDS.find((pid) => !this.clients.has(pid));
+  }
+
+  addClient(ws, name) {
+    const id = this.nextFreeId();
     const client = {
       id,
       ws,
+      name: cleanName(name, `Oyuncu ${id}`),
+      ready: false,
       queue: [],
       lastSeqReceived: 0,
       ack: 0,
@@ -63,24 +77,57 @@ export class Room {
       ticksSinceStarve: 0,
     };
     this.clients.set(id, client);
-    if (this.isFull) this.restart();
+    if (this.isFull) this.enterLobby();
+    this.broadcastRoom();
     return client;
   }
 
   removeClient(id) {
     this.clients.delete(id);
     this.phase = PHASE_WAITING;
+    for (const c of this.clients.values()) c.ready = false;
     this.sim.reset();
     this.epoch += 1;
+    this.broadcastRoom();
   }
 
-  restart() {
+  enterLobby() {
+    for (const c of this.clients.values()) c.ready = false;
+    this.phase = PHASE_LOBBY;
+    if (this.isPublic) this.startCountdown();
+  }
+
+  // players back at their spawns, frozen, while the countdown runs
+  startCountdown() {
     this.sim.reset();
     this.epoch += 1;
-    this.phase = PHASE_PLAYING;
+    this.phase = PHASE_COUNTDOWN;
+    this.countdown = COUNTDOWN_SECONDS * TICK_RATE;
     for (const c of this.clients.values()) {
       c.bits = 0;
       c.repeatTicks = 0;
+      c.ready = false;
+    }
+  }
+
+  // lobby: ready to start; after a match: wants a rematch
+  onReady(client, value) {
+    if (this.phase !== PHASE_LOBBY && this.phase !== PHASE_ENDED) return;
+    client.ready = !!value;
+    if (this.isFull && [...this.clients.values()].every((c) => c.ready)) this.startCountdown();
+    this.broadcastRoom();
+  }
+
+  broadcastRoom() {
+    const msg = JSON.stringify({
+      t: "room",
+      code: this.code,
+      quick: this.isPublic,
+      phase: this.phase,
+      players: [...this.clients.values()].map((c) => ({ id: c.id, name: c.name, ready: c.ready })),
+    });
+    for (const c of this.clients.values()) {
+      if (c.ws.readyState === c.ws.OPEN) c.ws.send(msg);
     }
   }
 
@@ -94,9 +141,6 @@ export class Room {
     }
   }
 
-  onRematch() {
-    if (this.phase === PHASE_ENDED && this.isFull) this.restart();
-  }
 
   nextInput(client) {
     client.ticksSinceStarve += 1;
@@ -127,7 +171,13 @@ export class Room {
 
   update() {
     this.tick += 1;
-    if (this.phase === PHASE_PLAYING) {
+    if (this.phase === PHASE_COUNTDOWN) {
+      this.countdown -= 1;
+      if (this.countdown <= 0) {
+        this.phase = PHASE_PLAYING;
+        this.broadcastRoom();
+      }
+    } else if (this.phase === PHASE_PLAYING) {
       const inputs = {};
       const seqs = {};
       for (const c of this.clients.values()) {
@@ -138,7 +188,10 @@ export class Room {
         const enc = encodeEvent(e);
         if (enc) this.events.push(enc);
       }
-      if (this.sim.winner) this.phase = PHASE_ENDED;
+      if (this.sim.winner) {
+        this.phase = PHASE_ENDED;
+        this.broadcastRoom();
+      }
     }
     if (this.tick % SNAPSHOT_EVERY_TICKS === 0) this.broadcastSnapshot();
   }
@@ -155,6 +208,7 @@ export class Room {
       phase: this.phase,
       epoch: this.epoch,
       winner: this.sim.winner,
+      cd: this.phase === PHASE_COUNTDOWN ? this.countdown : 0,
       players,
       bullets: this.sim.bullets.map(encodeBullet),
       ev: this.events,

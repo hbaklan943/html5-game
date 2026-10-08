@@ -12,9 +12,14 @@ npm install
 npm start            # http://localhost:8080
 ```
 
-- `http://localhost:8080` → online, otomatik eşleşme (iki sekme aç, aynı odaya düşerler)
-- `http://localhost:8080/?room=ABC` → özel oda; linki arkadaşına at
-- `http://localhost:8080/?local` → eski mod: aynı klavyede iki kişi
+Açılışta menü gelir:
+- **Hızlı oyun:** boşta bekleyen biriyle eşleşir, iki kişi olunca 3 saniyelik geri sayımla başlar.
+- **Oda kur:** 5 haneli bir kod üretir; lobideki "Davet linkini kopyala" ile arkadaşına at.
+  İki taraf da "Hazır"a basınca başlar.
+- **Katıl:** kodu girip özel odaya katıl. Davet linki (`?room=KOD`) kodu kendiliğinden doldurur.
+- **Aynı klavyede 2 kişi** (masaüstünde): sunucusuz local mod; doğrudan `?local` ile de açılır.
+
+Maç sonunda iki taraf da "Rövanş" derse yeni geri sayım başlar.
 
 Kontroller (online): ok tuşları **veya** WASD; ateş: Shift / Space / J; aşağı tuşu: platformdan in.
 Local: Kırmızı = oklar + Shift, Mavi = WASD + Space.
@@ -65,6 +70,7 @@ client/local.js      Aynı klavyede 2 kişi.
 client/view.js       Pixi render + kamera (sadece çizer, oyun mantığı yok).
 client/hud.js        Can, durum yazısı, kazanan ekranı.
 client/input.js      Klavye → input bitmask.
+client/ui.js         Menü, lobi, geri sayım, maç sonu ekranları (DOM).
 client/touch.js      Dokunmatik butonlar (klavyede sanal tuşlara basar, ayrı input yolu yok).
 client/feedback.js   Oyun olayları (atış, isabet, zıplama, iniş, ölüm) → ses + görsel efekt.
 client/sfx.js        Sesler, Web Audio ile kodda sentezlenir (dosya yok).

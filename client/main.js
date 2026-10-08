@@ -6,10 +6,12 @@ import { startOnline } from "./online.js";
 import { createTouchControls, isTouchDevice } from "./touch.js";
 import { createSfx } from "./sfx.js";
 import { createFeedback } from "./feedback.js";
+import { createUi } from "./ui.js";
 
-// ?local          -> two players on one keyboard (no server needed)
-// ?room=CODE      -> online, join/create a private room
-// (nothing)       -> online, quick match into any open public room
+// Starts at the menu. URL parameters:
+//   ?room=CODE   invite link: the join field is pre-filled
+//   ?local       straight into two players on one keyboard
+//   ?err=CODE    shown on the menu (a failed join reloads with it)
 const params = new URLSearchParams(location.search);
 const view = createView();
 const hud = createHud();
@@ -38,12 +40,46 @@ if (typeof stats !== "undefined") {
   view.app.ticker.add(() => showStats && stats.update());
 }
 
-if (params.has("local")) {
-  startLocal(view, hud, keyboard, feedback);
-} else {
-  if (isTouchDevice()) createTouchControls(keyboard);
+const ui = createUi();
+const touch = isTouchDevice();
+
+// behind the menu: the empty arena
+const idle = () => view.draw([], []);
+view.app.ticker.add(idle);
+
+function play({ mode, room, name }) {
+  view.app.ticker.remove(idle);
+  if (touch) createTouchControls(keyboard);
   startOnline(view, hud, keyboard, feedback, {
-    room: params.get("room") || undefined,
+    mode,
+    room,
+    name,
+    ui,
     onMe: (id) => (meId = id),
+    // e.g. unknown room code: back to the menu with the message
+    onFail: (code) => {
+      const url = new URL(location.href);
+      url.search = "";
+      url.searchParams.set("err", code);
+      if (room) url.searchParams.set("room", room);
+      location.href = url.toString();
+    },
+  });
+}
+
+function local() {
+  view.app.ticker.remove(idle);
+  startLocal(view, hud, keyboard, feedback, ui);
+}
+
+if (params.has("local")) {
+  local();
+} else {
+  ui.showMenu({
+    onPlay: play,
+    onLocal: local,
+    error: params.get("err"),
+    code: params.get("room"),
+    allowLocal: !touch,
   });
 }

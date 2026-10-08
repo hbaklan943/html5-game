@@ -4,18 +4,17 @@ import { KEYMAP_ARROWS, KEYMAP_WASD } from "./input.js";
 
 // Same-keyboard two player mode, running the shared sim locally.
 // Red (1): arrows + shift. Blue (2): WASD + space.
-export function startLocal(view, hud, keyboard, feedback) {
+export function startLocal(view, hud, keyboard, feedback, ui) {
   const sim = createSim(planck);
   let prev = snapshot();
   let acc = 0;
   let lastFrame = performance.now();
+  let endShown = false;
 
-  hud.setStatus("Local: Kirmizi = oklar + shift, Mavi = WASD + space");
-  hud.onRestart(() => {
-    sim.reset();
-    hud.showWinner(0);
-    prev = snapshot();
-  });
+  ui.hideAll();
+  hud.setName(1, "Kırmızı");
+  hud.setName(2, "Mavi");
+  hud.setStatus("Kırmızı: oklar + shift · Mavi: WASD + boşluk");
 
   function snapshot() {
     return PLAYER_IDS.map((id) => sim.getPlayerState(id));
@@ -37,7 +36,18 @@ export function startLocal(view, hud, keyboard, feedback) {
     const players = cur.map((c, i) => lerpPlayer(prev[i], c, alpha));
     view.draw(players, sim.bullets.map((b) => ({ x: b.x + b.vx * (alpha * DT_MS) / 1000, y: b.y, vx: b.vx })));
     for (const p of cur) hud.setHealth(p.id, p.health);
-    hud.showWinner(sim.winner);
+    if (sim.winner && !endShown) {
+      endShown = true;
+      ui.showLocalEnd(sim.winner, {
+        rematch: () => {
+          sim.reset();
+          prev = snapshot();
+          endShown = false;
+          ui.hideAll();
+        },
+        leave: () => (location.href = location.pathname),
+      });
+    }
   });
 }
 
