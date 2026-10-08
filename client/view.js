@@ -84,28 +84,62 @@ export function createView() {
     world.addChild(s);
   }
 
-  // Character sprites are 3x size so they stay sharp when zooming. Anchored
-  // at the feet so squash & stretch keeps them standing on the ground.
-  const CHAR_SCALE = 1 / 3;
-  const FEET = 0.5; // body half height, meters
+  // Characters are a small rig: two feet, the body, the gun on top. The art
+  // is drawn at 3x so it stays sharp when zooming; everything below is in
+  // those source pixels (192 px = 1 m), relative to the point between the
+  // feet. The rig is flipped and squashed as a whole.
+  const CHAR = {
+    scale: 1 / 3,
+    bodyLift: 14, // the body floats this much above the ground so the feet show
+    footRestX: [-36, 40], // standing pose, back foot / front foot
+    // Walking (Gun Mayhem style): each foot runs around an ellipse, the two
+    // half a turn apart. On the lower half the foot is on the ground and
+    // moves backwards, on the upper half it lifts and swings forward.
+    stepRadiusX: 34,
+    stepRadiusY: 26,
+    strideM: 0.85, // meters travelled per full foot cycle (no foot sliding)
+    airFeet: [[-34, -12], [40, -26]], // pose while airborne
+    gunX: 0, // gun at the middle of the body
+    gunY: -(14 + 96),
+    gunKickX: 26, // recoil: gun slides back and tips up
+    gunKickRot: 0.35,
+  };
+  const FEET = 0.5; // body half height, meters (physics box)
+  const flashMatrix = [1, 0, 0, 0, 0.85, 0, 1, 0, 0, 0.85, 0, 0, 1, 0, 0.85, 0, 0, 0, 1, 0];
   const characters = {};
-  for (const [id, file] of [[1, "red_character.png"], [2, "blue_character.png"]]) {
-    const sprite = PIXI.Sprite.from(`./assets/${file}`);
-    sprite.anchor.set(0.5, 1);
-    sprite.visible = false;
+  for (const [id, file] of [[1, "red_body.png"], [2, "blue_body.png"]]) {
+    const rig = new PIXI.Container();
+    rig.visible = false;
+    const feet = [0, 1].map((i) => {
+      const f = PIXI.Sprite.from("./assets/foot.png");
+      f.anchor.set(0.5, 1);
+      f.position.set(CHAR.footRestX[i], 0);
+      rig.addChild(f);
+      return f;
+    });
+    const body = PIXI.Sprite.from(`./assets/${file}`);
+    body.anchor.set(0.5, 1);
+    body.position.set(0, -CHAR.bodyLift);
+    rig.addChild(body);
+    const gun = PIXI.Sprite.from("./assets/gun.png");
+    gun.anchor.set(63.5 / 128, 30 / 84); // centre of the drawn pistol
+    rig.addChild(gun);
     const flash = new PIXI.ColorMatrixFilter();
     // add white to every colour channel (offsets are in 0..1): a white flash
-    flash.matrix = [1, 0, 0, 0, 0.85, 0, 1, 0, 0, 0.85, 0, 0, 1, 0, 0.85, 0, 0, 0, 1, 0];
-    world.addChild(sprite);
+    flash.matrix = flashMatrix;
+    world.addChild(rig);
     characters[id] = {
-      sprite,
+      rig,
+      feet,
+      gun,
       flash,
       sx: 1, // squash & stretch, eased back to 1
       sy: 1,
       flashLeft: 0, // seconds
       blinkLeft: 0,
-      recoil: 0, // meters, eased back to 0
-      tilt: 0,
+      recoil: 0, // 0..1, eased back to 0
+      phase: 0, // walk cycle, radians
+      walk: 0, // 0 standing .. 1 walking, eased
     };
   }
 
@@ -183,33 +217,53 @@ export function createView() {
 
       for (const [id, c] of Object.entries(characters)) {
         const p = players.find((pl) => pl.id === Number(id));
-        c.sprite.visible = !!p;
+        c.rig.visible = !!p;
         if (!p) continue;
 
         c.sx += (1 - c.sx) * ease(dt, 0.09);
         c.sy += (1 - c.sy) * ease(dt, 0.09);
-        c.recoil += (0 - c.recoil) * ease(dt, 0.06);
+        c.recoil += (0 - c.recoil) * ease(dt, 0.07);
         c.flashLeft = Math.max(0, c.flashLeft - dt);
         c.blinkLeft = Math.max(0, c.blinkLeft - dt);
 
-        // a little waddle while running on the ground
-        const speed = Math.abs(p.vx ?? 0);
-        const running = p.onGround && speed > 0.5;
-        const targetTilt = running ? Math.sin(time * 18) * 0.07 * Math.min(1, speed / 6) : 0;
-        c.tilt += (targetTilt - c.tilt) * ease(dt, 0.05);
-        const bob = running ? Math.abs(Math.sin(time * 18)) * 0.05 : 0;
-
         const dirSign = p.dir ? 1 : -1;
-        const pos = toPixi(p.x - dirSign * c.recoil, p.y - FEET + bob);
-        c.sprite.position.set(pos.x, pos.y);
-        c.sprite.scale.set(dirSign * CHAR_SCALE * c.sx, CHAR_SCALE * c.sy);
-        c.sprite.rotation = c.tilt;
+        // forward speed in the facing direction (negative when backing up,
+        // e.g. while knocked back) drives the walk cycle
+        const forward = (p.vx ?? 0) * dirSign;
+        const speed = Math.abs(forward);
+        if (p.onGround) c.phase += (forward * dt / CHAR.strideM) * Math.PI * 2;
+        const walking = p.onGround ? Math.min(1, speed / 1.2) : 0;
+        c.walk += (walking - c.walk) * ease(dt, 0.06);
+
+        c.feet.forEach((foot, i) => {
+          let tx;
+          let ty;
+          if (p.onGround) {
+            const theta = c.phase + i * Math.PI;
+            const walkX = CHAR.footRestX[i] * 0.4 - CHAR.stepRadiusX * Math.cos(theta);
+            const walkY = -CHAR.stepRadiusY * Math.max(0, Math.sin(theta));
+            tx = CHAR.footRestX[i] + (walkX - CHAR.footRestX[i]) * c.walk;
+            ty = walkY * c.walk;
+          } else {
+            [tx, ty] = CHAR.airFeet[i];
+          }
+          const k = ease(dt, 0.03);
+          foot.x += (tx - foot.x) * k;
+          foot.y += (ty - foot.y) * k;
+        });
+
+        c.gun.position.set(CHAR.gunX - CHAR.gunKickX * c.recoil, CHAR.gunY);
+        c.gun.rotation = -CHAR.gunKickRot * c.recoil;
+
+        const pos = toPixi(p.x, p.y - FEET);
+        c.rig.position.set(pos.x, pos.y);
+        c.rig.scale.set(dirSign * CHAR.scale * c.sx, CHAR.scale * c.sy);
         const flashing = c.flashLeft > 0;
         if (flashing !== c.flashing) {
-          c.sprite.filters = flashing ? [c.flash] : null;
+          c.rig.filters = flashing ? [c.flash] : null;
           c.flashing = flashing;
         }
-        c.sprite.alpha = c.blinkLeft > 0 && Math.floor(c.blinkLeft * 12) % 2 === 0 ? 0.35 : 1;
+        c.rig.alpha = c.blinkLeft > 0 && Math.floor(c.blinkLeft * 12) % 2 === 0 ? 0.35 : 1;
       }
 
       while (bulletPool.length < bullets.length) {
@@ -275,13 +329,26 @@ export function createView() {
       characters[id].sx = sx;
       characters[id].sy = sy;
     },
-    recoil(id, meters = 0.15) {
-      if (characters[id]) characters[id].recoil = meters;
+    // gun kick on a shot, 0..1
+    recoil(id, amount = 1) {
+      if (characters[id]) characters[id].recoil = amount;
     },
     // -1 (left edge of the screen) .. 1 (right edge), for stereo sound
     screenPan(x) {
       const half = viewHalfSize(camera.zoom).w;
       return Math.max(-1, Math.min(1, (x - camera.x) / half));
+    },
+    // debug / tests: a character's screen position (CSS px) and foot offsets
+    debugRig(id) {
+      const c = characters[id];
+      if (!c || !c.rig.visible) return null;
+      const g = c.rig.getGlobalPosition();
+      const r = app.view.getBoundingClientRect();
+      return {
+        x: r.left + (g.x / WIDTH) * r.width,
+        y: r.top + (g.y / HEIGHT) * r.height,
+        feet: c.feet.map((f) => ({ x: f.x, y: f.y })),
+      };
     },
     // lowest visible height in meters (death effects at the bottom edge)
     screenBottom() {

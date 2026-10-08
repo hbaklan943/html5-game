@@ -19,10 +19,13 @@ export function createFeedback(view, sfx, getMeId = () => null) {
     switch (e.type) {
       case "shot": {
         const dir = Math.sign(e.vx) || 1;
-        // muzzle flash + a few sparks forward
-        view.burst(e.x + dir * 0.6, e.y, { count: 2, speed: 0.5, size: 0.35, shrink: 0.1, life: 0.06, gravity: 0, colors: [0xfff6c8] });
-        view.burst(e.x + dir * 0.6, e.y, { count: 5, angle: dir > 0 ? 0 : Math.PI, spread: 0.7, speed: 7, size: 0.08, life: 0.15, gravity: 0, colors: SPARK });
-        view.recoil(e.owner, 0.15);
+        // muzzle flash + a few sparks forward, at the barrel tip (the gun
+        // sits at the middle of the body; its barrel ends ~0.3 m in front)
+        const mx = e.x + dir * 0.3;
+        const my = e.y; // shot events carry the bullet's spawn point (barrel height)
+        view.burst(mx, my, { count: 2, speed: 0.5, size: 0.35, shrink: 0.1, life: 0.06, gravity: 0, colors: [0xfff6c8] });
+        view.burst(mx, my, { count: 5, angle: dir > 0 ? 0 : Math.PI, spread: 0.7, speed: 7, size: 0.08, life: 0.15, gravity: 0, colors: SPARK });
+        view.recoil(e.owner, 1);
         sfx.shot(pan(e.x));
         break;
       }

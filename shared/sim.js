@@ -24,6 +24,7 @@ export const CONFIG = {
   maxHealth: 2,
   shootCooldown: 0.2, // seconds
   bulletSpeed: 15,
+  muzzleY: 0.17, // bullets leave at barrel height (gun drawn mid-body), meters above centre
   knockback: 25,
   playerHalf: 0.5,
   bulletHalfX: 0.4,
@@ -196,7 +197,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
         owner: player.id,
         seq: player.seq ?? 0,
         x: pos.x,
-        y: pos.y,
+        y: pos.y + CONFIG.muzzleY,
         vx: dirSign * CONFIG.bulletSpeed,
       };
       bullets.push(bullet);
