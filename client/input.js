@@ -28,6 +28,9 @@ export function createKeyboard() {
   // ticks (short press, low FPS) still counts as held for one tick.
   const tapped = new Set();
   const known = new Set(Object.keys(KEYMAP_ANY));
+  // keys held by on-screen buttons (client/touch.js); counted, since two
+  // fingers can hold the same button
+  const virtual = new Map();
 
   window.addEventListener("keydown", (e) => {
     if (known.has(e.code)) e.preventDefault(); // no page scroll on arrows/space
@@ -40,6 +43,7 @@ export function createKeyboard() {
   const clear = () => {
     held.clear();
     tapped.clear();
+    virtual.clear();
   };
   window.addEventListener("blur", clear);
   document.addEventListener("visibilitychange", () => document.hidden && clear());
@@ -49,7 +53,18 @@ export function createKeyboard() {
       let bits = 0;
       for (const code of held) bits |= keymap[code] ?? 0;
       for (const code of tapped) bits |= keymap[code] ?? 0;
+      for (const code of virtual.keys()) bits |= keymap[code] ?? 0;
       return bits;
+    },
+    // on-screen buttons
+    press(code) {
+      virtual.set(code, (virtual.get(code) ?? 0) + 1);
+      tapped.add(code);
+    },
+    release(code) {
+      const n = (virtual.get(code) ?? 0) - 1;
+      if (n > 0) virtual.set(code, n);
+      else virtual.delete(code);
     },
     // call once per sim tick, after reading bits()
     endTick() {

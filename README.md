@@ -19,6 +19,10 @@ npm start            # http://localhost:8080
 Kontroller (online): ok tuşları **veya** WASD; ateş: Shift / Space / J; aşağı tuşu: platformdan in.
 Local: Kırmızı = oklar + Shift, Mavi = WASD + Space.
 
+Telefon/tablet: ekranda butonlar çıkar (sol: ◀ ▶, sağ: ATEŞ, ▲ zıpla, ▼ aşağı). Birden fazla parmak
+aynı anda çalışır, parmak ◀ ile ▶ arasında kaydırılabilir. Yatay tut; Android'de "Tam ekran"
+butonu tarayıcı çubuklarını gizler. Masaüstünde butonları denemek için `?touch`.
+
 ### Gecikmeyi test etmek
 
 Localhost'ta ping ~0 olduğu için netcode'u hissetmezsin. Yapay gecikme:
@@ -59,6 +63,7 @@ client/local.js      Aynı klavyede 2 kişi.
 client/view.js       Pixi render + kamera (sadece çizer, oyun mantığı yok).
 client/hud.js        Can, durum yazısı, kazanan ekranı.
 client/input.js      Klavye → input bitmask.
+client/touch.js      Dokunmatik butonlar (klavyede sanal tuşlara basar, ayrı input yolu yok).
 ```
 
 Akış: istemci her tick'te (ekran karesinden bağımsız, ~4 ms'lik zamanlayıcıyla) input'unu

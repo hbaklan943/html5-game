@@ -115,6 +115,7 @@ export function startOnline(view, hud, keyboard, { room }) {
     else if (msg.t === "welcome") {
       myId = msg.id;
       roomCode = msg.room;
+      hud.setYou(myId);
       predict = createSim(planck, { playerIds: [myId], endsMatch: false });
       const url = new URL(location.href);
       url.searchParams.set("room", roomCode);
@@ -378,7 +379,7 @@ export function startOnline(view, hud, keyboard, { room }) {
         return `Rakip bekleniyor... Oda: ${roomCode} (bu sayfanin linkini paylas)`;
       default: {
         const base = `Sen: ${you} | Oda: ${roomCode} | Ping: ${rttMeasured ? Math.round(rtt) : "..."} ms`;
-        if (!debug) return base + " | F3: debug";
+        if (!debug) return document.body.classList.contains("is-touch") ? base : base + " | F3: debug";
         return (
           `${base} | FPS ${Math.round(fps)}` +
           ` | srvQ ${queueAvg.toFixed(1)}/${queueTarget}` +
