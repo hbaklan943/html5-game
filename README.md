@@ -51,7 +51,7 @@ shared/sim.js        Oyun simülasyonu: fizik, kurallar. DOM/PIXI yok, sabit ad�
                      Sabitler saniye cinsinden; tick hızı değişince oyunun hissi değişmez.
                      Hem tarayıcıda hem sunucuda aynı dosya çalışır.
 shared/protocol.js   Mesaj formatı (JSON) ve snapshot encode/decode.
-server/index.js      HTTP (statik dosyalar) + WebSocket + 60 Hz oyun döngüsü + oda eşleştirme.
+server/index.js      HTTP (statik dosyalar) + WebSocket + sabit adımlı oyun döngüsü + oda eşleştirme.
 server/room.js       Bir maç: input kuyrukları, sim, her tick snapshot yayını.
 client/main.js       Giriş noktası; ?local / online seçimi.
 client/online.js     Prediction + reconciliation (kendi karakterin), interpolation (rakip), ghost mermiler.
