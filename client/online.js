@@ -4,7 +4,6 @@ import {
   PHASE_PLAYING,
   PHASE_WAITING,
   PHASE_ENDED,
-  SNAPSHOT_EVERY_TICKS,
   decodePlayer,
   decodeBullet,
 } from "../shared/protocol.js";
@@ -29,11 +28,16 @@ import { lerpPlayer } from "./local.js";
 //    that are tied to the server bullet by input seq; enemy bullets are
 //    interpolated together with the enemy.
 
-const SNAP_INTERVAL_MS = DT_MS * SNAPSHOT_EVERY_TICKS;
-const MIN_INTERP_DELAY_MS = 25;
+// how much of the measured arrival jitter to cover by waiting (interpolation)
+// rather than guessing (extrapolation)
+const INTERP_JITTER_FACTOR = 1;
 const MAX_INTERP_DELAY_MS = 250;
+// If the next snapshot is late, keep the opponent moving along its last
+// velocity for at most this long instead of freezing it.
+const MAX_EXTRAPOLATE_MS = 50;
 const MAX_SLOWDOWN = 0.08; // client tick rate may drop up to 8% to drain the server queue
 const MAX_SPEEDUP = 0.06;
+const MAX_CATCHUP_MS = 100;
 const SNAP_CORRECTION_M = 3; // larger prediction errors are snapped, not smoothed
 const CORRECTION_HALF_LIFE_MS = 60;
 const PING_INTERVAL_MS = 1000;
@@ -61,7 +65,8 @@ export function startOnline(view, hud, keyboard, { room }) {
   let clockOffset = null; // estimated serverTime - performance.now()
   let rtt = 100;
   let ghosts = []; // own predicted bullets: { seq, x, y, vx, born, confirmed }
-  let drawnRemote = null; // last drawn opponent position (debug / latency tests)
+  let drawnRemote = null; // last drawn positions (debug / latency tests)
+  let drawnLocal = null;
   let interpDelay = 100; // ms behind the estimated server time we draw the opponent
   let lateness = 0; // decaying max of how late snapshots arrive, ms
   let queueAvg = 0; // smoothed server-side queue length of our inputs
@@ -116,6 +121,7 @@ export function startOnline(view, hud, keyboard, { room }) {
         ghosts: ghosts.length,
         snaps: snaps.length,
         drawnRemote,
+        drawnLocal,
         dbg: { interpDelay, lateness, queueAvg, queueTarget, tickScale, fps },
       };
     },
@@ -133,13 +139,11 @@ export function startOnline(view, hud, keyboard, { room }) {
     if (clockOffset === null || Math.abs(sample - clockOffset) > 1000) clockOffset = sample;
     else clockOffset += (sample - clockOffset) * (sample > clockOffset ? 0.2 : 0.02);
 
-    // Interpolation delay = one snapshot interval + how late snapshots tend
-    // to arrive. Changed slowly so the opponent never visibly jumps.
+    // Interpolation delay = how late snapshots tend to arrive (jitter). On a
+    // LAN that is a few ms; anything missing is covered by short
+    // extrapolation. Changed slowly so the opponent never visibly jumps.
     lateness = Math.max(clockOffset - sample, lateness * 0.99);
-    const targetDelay = Math.min(
-      MAX_INTERP_DELAY_MS,
-      Math.max(MIN_INTERP_DELAY_MS, SNAP_INTERVAL_MS + lateness + 5)
-    );
+    const targetDelay = Math.min(MAX_INTERP_DELAY_MS, lateness * INTERP_JITTER_FACTOR);
     interpDelay += (targetDelay - interpDelay) * 0.02;
 
     const players = new Map(msg.players.map((a) => [a[0], decodePlayer(a)]));
@@ -175,7 +179,10 @@ export function startOnline(view, hud, keyboard, { room }) {
 
     // match own ghosts with server bullets via the input seq that fired them
     const ownSeqs = new Set(bullets.filter((b) => b.owner === myId).map((b) => b.seq));
+    // a point-blank hit never shows up as a bullet in any snapshot
+    const ownHits = new Set((msg.hits ?? []).filter(([owner]) => owner === myId).map(([, s]) => s));
     ghosts = ghosts.filter((g) => {
+      if (ownHits.has(g.seq)) return false;
       if (ownSeqs.has(g.seq)) {
         g.confirmed = true;
         return true;
@@ -242,10 +249,17 @@ export function startOnline(view, hud, keyboard, { room }) {
     const t = b ? Math.min(1, Math.max(0, (renderTime - a.time) / (b.time - a.time))) : 0;
 
     const players = [];
+    const ahead = Math.min(MAX_EXTRAPOLATE_MS, Math.max(0, renderTime - a.time)) / 1000;
     for (const pa of a.players.values()) {
       if (pa.id === myId) continue;
       const pb = b?.players.get(pa.id);
-      players.push(pb ? lerpPlayer(pa, pb, t) : pa);
+      if (pb) {
+        players.push(lerpPlayer(pa, pb, t));
+      } else {
+        // newest snapshot is older than renderTime: extrapolate a little
+        const fall = pa.onGround ? 0 : 0.5 * CONFIG.gravity * ahead * ahead;
+        players.push({ ...pa, x: pa.x + pa.vx * ahead, y: pa.y + pa.vy * ahead + fall });
+      }
     }
     const dt = Math.max(0, renderTime - a.time) / 1000;
     const bullets = a.bullets
@@ -254,16 +268,19 @@ export function startOnline(view, hud, keyboard, { room }) {
     return { players, bullets };
   }
 
-  let lastFrame = performance.now();
-  view.app.ticker.add(() => {
+  // Simulation / input clock, independent of the display. It runs from a
+  // ~4 ms timer, so an input leaves as soon as its tick is due instead of
+  // waiting for the next frame, and inputs reach the server evenly spaced
+  // even from a 60 Hz screen (no bursts -> smaller server queue).
+  // Uses real elapsed time (Pixi's deltaMS is clamped at 100 ms).
+  let lastPump = performance.now();
+  function pump() {
     const now = performance.now();
-    const frameMs = now - lastFrame;
-    lastFrame = now;
-
-    // real elapsed time (Pixi's deltaMS is clamped at 100 ms, which would
-    // make slow machines produce fewer than 60 inputs per second)
-    fps += (1000 / Math.max(1, frameMs) - fps) * 0.05;
-    acc = Math.min(acc + frameMs, 250);
+    // After a stall (tab in background, hitch) do not try to catch up with a
+    // burst of inputs: the server already filled the gap, and a large burst
+    // would overflow its queue and drop inputs (e.g. a shot).
+    acc = Math.min(acc + (now - lastPump), MAX_CATCHUP_MS);
+    lastPump = now;
     const tickMs = DT_MS * tickScale;
     while (acc >= tickMs) {
       localTick();
@@ -273,6 +290,18 @@ export function startOnline(view, hud, keyboard, { room }) {
       send({ t: "i", s: outboxFirstSeq, k: outbox });
       outbox = [];
     }
+  }
+  setInterval(pump, 4);
+
+  let lastFrame = performance.now();
+  view.app.ticker.add(() => {
+    const now = performance.now();
+    const frameMs = now - lastFrame;
+    lastFrame = now;
+
+    fps += (1000 / Math.max(1, frameMs) - fps) * 0.05;
+    pump();
+    const tickMs = DT_MS * tickScale;
 
     const decay = Math.pow(0.5, frameMs / CORRECTION_HALF_LIFE_MS);
     offset.x *= decay;
@@ -280,10 +309,15 @@ export function startOnline(view, hud, keyboard, { room }) {
 
     const remote = sampleRemote(estServerNow(now) - interpDelay);
     const players = remote.players;
-    drawnRemote = players[0] ?? null;
+    // `at` = wall clock of this frame, for latency measurements across tabs
+    drawnRemote = players[0] ? { ...players[0], at: Date.now() } : null;
     if (curLocal) {
-      const l = lerpPlayer(prevLocal, curLocal, Math.min(1, acc / tickMs));
-      players.push({ ...l, x: l.x + offset.x, y: l.y + offset.y });
+      // Draw our own player slightly *ahead* of the last tick (extrapolate the
+      // last tick's motion by the time since), never behind it: interpolating
+      // between the last two ticks would show every input one tick late.
+      const l = lerpPlayer(prevLocal, curLocal, 1 + Math.min(1, acc / tickMs));
+      drawnLocal = { ...l, x: l.x + offset.x, y: l.y + offset.y, at: Date.now() };
+      players.push(drawnLocal);
     } else {
       const latest = snaps[snaps.length - 1]?.players.get(myId);
       if (latest) players.push(latest);

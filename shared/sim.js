@@ -7,21 +7,22 @@
 //  - planck is injected so the browser can use the global and Node can
 //    require the exact same vendored file (assets/planck.js).
 
-export const TICK_RATE = 60;
+export const TICK_RATE = 120;
 export const DT = 1 / TICK_RATE;
 export const DT_MS = 1000 / TICK_RATE;
 
+// All rates are per second so the tick rate can change without changing how
+// the game feels. (The original game applied 0.92 m/s and x0.95 per 60 Hz frame.)
 export const CONFIG = {
   gravity: -15,
-  // horizontal movement, per tick (values tuned at 60 Hz in the original game)
-  moveAccel: 0.92,
+  moveAccel: 0.92 * 60, // m/s^2 while a direction is held
   maxRunSpeed: 6,
-  groundDecay: 0.95, // velocity multiplier per tick with no horizontal input
-  overspeedDecay: 0.95, // multiplier when faster than maxRunSpeed (e.g. after knockback)
+  groundDecay: 0.95 ** 60, // velocity multiplier per second with no horizontal input
+  overspeedDecay: 0.95 ** 60, // per second, when faster than maxRunSpeed (e.g. knockback)
   jumpSpeed: 11,
   maxStamina: 2, // number of jumps before touching ground again
   maxHealth: 2,
-  shootCooldownTicks: 12,
+  shootCooldown: 0.2, // seconds
   bulletSpeed: 15,
   knockback: 25,
   playerHalf: 0.5,
@@ -37,6 +38,12 @@ export const CONFIG = {
   bulletMinX: -10,
   bulletMaxX: 40,
 };
+
+// per-tick versions of the rates above
+const MOVE_ACCEL_PER_TICK = CONFIG.moveAccel * DT;
+const GROUND_DECAY_PER_TICK = CONFIG.groundDecay ** DT;
+const OVERSPEED_DECAY_PER_TICK = CONFIG.overspeedDecay ** DT;
+const SHOOT_COOLDOWN_TICKS = Math.round(CONFIG.shootCooldown * TICK_RATE);
 
 export const PLATFORM_HALF_W = 5;
 export const PLATFORM_HALF_H = 0.5;
@@ -153,14 +160,14 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
     if (wish !== 0) {
       player.dir = wish > 0;
       if (vx * wish < CONFIG.maxRunSpeed) {
-        vx += wish * CONFIG.moveAccel;
+        vx += wish * MOVE_ACCEL_PER_TICK;
         if (vx * wish > CONFIG.maxRunSpeed) vx = wish * CONFIG.maxRunSpeed;
       } else {
         // keep knockback momentum, bleed it off gradually
-        vx *= CONFIG.overspeedDecay;
+        vx *= OVERSPEED_DECAY_PER_TICK;
       }
     } else {
-      vx *= CONFIG.groundDecay;
+      vx *= GROUND_DECAY_PER_TICK;
     }
 
     if ((inp & IN_DOWN) !== 0 && player.onGround) {
@@ -191,7 +198,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
         vx: dirSign * CONFIG.bulletSpeed,
       };
       bullets.push(bullet);
-      player.cooldown = CONFIG.shootCooldownTicks;
+      player.cooldown = SHOOT_COOLDOWN_TICKS;
       events.push({ type: "shot", owner: player.id, x: bullet.x, y: bullet.y, vx: bullet.vx });
     }
     player.shootHeld = shoot;
@@ -239,7 +246,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
           const v = p.body.getLinearVelocity();
           const push = b.vx > 0 ? CONFIG.knockback : -CONFIG.knockback;
           p.body.setLinearVelocity(planck.Vec2(v.x + push, v.y));
-          events.push({ type: "hit", target: p.id, owner: b.owner });
+          events.push({ type: "hit", target: p.id, owner: b.owner, seq: b.seq });
           hit = true;
           break;
         }

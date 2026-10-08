@@ -12,8 +12,9 @@ import {
 // Input queue (in ticks). The server consumes exactly one input per player
 // per tick. The queue must hold a few inputs so uneven packet arrival does
 // not leave it empty, but every queued input is added latency for the
-// opponent. So the server only *measures*: it reports the queue length and a
-// target (jitterBuffer) in each snapshot, and the client speeds up / slows
+// opponent. So the server only *measures*: it reports the queue length at the
+// start of the tick (1 = the input for this tick arrived just in time, no
+// extra wait) and a target (jitterBuffer) in each snapshot, and the client speeds up / slows
 // down its tick rate by a few percent to keep the queue at the target
 // (client/online.js, "time dilation"). The target grows when the queue runs
 // dry and shrinks back after a quiet period.
@@ -35,6 +36,7 @@ export class Room {
     this.phase = PHASE_WAITING;
     this.epoch = 0;
     this.tick = 0; // monotonic, survives sim resets; drives client clocks
+    this.hits = []; // [owner, seq] of bullets that hit since the last snapshot
   }
 
   get isFull() {
@@ -55,7 +57,8 @@ export class Room {
       ack: 0,
       bits: 0,
       repeatTicks: 0,
-      jitterBuffer: 2,
+      jitterBuffer: MIN_JITTER_BUFFER,
+      queueAtTick: 0,
       ticksSinceStarve: 0,
     };
     this.clients.set(id, client);
@@ -100,6 +103,7 @@ export class Room {
       client.jitterBuffer -= 1;
       client.ticksSinceStarve = 0;
     }
+    client.queueAtTick = client.queue.length;
     if (client.queue.length > 0) {
       const { seq, bits } = client.queue.shift();
       client.ack = seq;
@@ -129,7 +133,9 @@ export class Room {
         inputs[c.id] = this.nextInput(c);
         seqs[c.id] = c.ack;
       }
-      this.sim.step(inputs, seqs);
+      for (const e of this.sim.step(inputs, seqs)) {
+        if (e.type === "hit") this.hits.push([e.owner, e.seq]);
+      }
       if (this.sim.winner) this.phase = PHASE_ENDED;
     }
     if (this.tick % SNAPSHOT_EVERY_TICKS === 0) this.broadcastSnapshot();
@@ -139,7 +145,7 @@ export class Room {
     const players = PLAYER_IDS.filter((id) => this.clients.has(id)).map((id) =>
     {
       const c = this.clients.get(id);
-      return encodePlayer(this.sim.getPlayerState(id), c.ack, c.queue.length, c.jitterBuffer);
+      return encodePlayer(this.sim.getPlayerState(id), c.ack, c.queueAtTick, c.jitterBuffer);
     });
     const msg = JSON.stringify({
       t: "snap",
@@ -149,7 +155,9 @@ export class Room {
       winner: this.sim.winner,
       players,
       bullets: this.sim.bullets.map(encodeBullet),
+      hits: this.hits,
     });
+    this.hits = [];
     for (const c of this.clients.values()) {
       if (c.ws.readyState === c.ws.OPEN) c.ws.send(msg);
     }

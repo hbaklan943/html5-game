@@ -10,7 +10,8 @@
 //   { t: "rematch" }
 // server -> client
 //   { t: "welcome", id, room }
-//   { t: "snap", tick, phase, epoch, winner, players: [...], bullets: [...] }
+//   { t: "snap", tick, phase, epoch, winner, players: [...], bullets: [...],
+//     hits: [[owner, seq], ...] }              bullets that hit since last snap
 //   { t: "pong", c }
 //   { t: "full" }                             room already has two players
 

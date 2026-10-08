@@ -4,6 +4,7 @@ import { planck } from "../server/planck.js";
 import {
   createSim,
   CONFIG,
+  TICK_RATE,
   IN_LEFT,
   IN_RIGHT,
   IN_UP,
@@ -11,8 +12,11 @@ import {
   IN_SHOOT,
 } from "../shared/sim.js";
 
-function run(sim, ticks, inputs = {}) {
-  for (let i = 0; i < ticks; i++) sim.step(inputs);
+// tests are written in 60 Hz frames; convert so they hold at any tick rate
+const f = (frames60) => Math.max(1, Math.round((frames60 * TICK_RATE) / 60));
+
+function run(sim, frames60, inputs = {}) {
+  for (let i = 0; i < f(frames60); i++) sim.step(inputs);
 }
 
 test("players land on platforms and become grounded", () => {
@@ -46,7 +50,7 @@ test("double jump only, stamina resets on landing (also after walking off an edg
   const sim2 = createSim(planck, { playerIds: [2] });
   run(sim2, 120);
   let left = false;
-  for (let i = 0; i < 60 && !left; i++) {
+  for (let i = 0; i < f(60) && !left; i++) {
     sim2.step({ 2: IN_RIGHT });
     left = !sim2.getPlayerState(2).onGround;
   }
@@ -116,7 +120,7 @@ test("bullets knock back the other player but never the shooter", () => {
   sim.step({ 2: IN_SHOOT });
   assert.equal(sim.bullets.length, 1);
   let hit = false;
-  for (let i = 0; i < 30 && !hit; i++) {
+  for (let i = 0; i < f(30) && !hit; i++) {
     hit = sim.step({}).some((e) => e.type === "hit" && e.target === 1);
   }
   assert.ok(hit);
@@ -141,7 +145,7 @@ test("falling off the map costs health and ends the match", () => {
   const sim = createSim(planck);
   run(sim, 120);
   let deaths = 0;
-  for (let i = 0; i < 2000 && !sim.winner; i++) {
+  for (let i = 0; i < f(2000) && !sim.winner; i++) {
     deaths += sim.step({ 1: IN_DOWN }).filter((e) => e.type === "death").length;
   }
   assert.equal(deaths, CONFIG.maxHealth);

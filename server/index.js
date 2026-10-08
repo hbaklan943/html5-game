@@ -170,10 +170,22 @@ setInterval(() => {
 // ---------------------------------------------------------------- fixed-step loop
 // setInterval drifts and is coarse; accumulate real elapsed time instead and
 // run as many 60 Hz ticks as are due.
+//
+// Timer precision: setTimeout(1) really sleeps ~1 ms on Linux but ~15.6 ms on
+// Windows, which would make ticks (and snapshots) late by up to a whole tick.
+// So we measure how long a "1 ms" sleep actually takes and only sleep when
+// the next tick is further away than that; the rest is a setImmediate spin.
+// Linux: practically no spinning. Windows dev machine: spins part of a core.
 let last = performance.now();
 let acc = 0;
+let maxSleep = 2; // decaying max of observed setTimeout(1) durations, ms
+let sleepStart = 0;
 function loop() {
   const now = performance.now();
+  if (sleepStart) {
+    maxSleep = Math.max(now - sleepStart, maxSleep * 0.999);
+    sleepStart = 0;
+  }
   acc += now - last;
   last = now;
   if (acc > 250) acc = 250; // after a long stall, do not try to catch up forever
@@ -181,7 +193,12 @@ function loop() {
     for (const room of rooms.values()) room.update();
     acc -= DT_MS;
   }
-  setTimeout(loop, 1);
+  if (DT_MS - acc > maxSleep + 0.5) {
+    sleepStart = performance.now();
+    setTimeout(loop, 1);
+  } else {
+    setImmediate(loop);
+  }
 }
 loop();
 
