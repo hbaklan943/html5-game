@@ -41,6 +41,7 @@ const MAX_CATCHUP_MS = 100;
 const SNAP_CORRECTION_M = 3; // larger prediction errors are snapped, not smoothed
 const CORRECTION_HALF_LIFE_MS = 60;
 const PING_INTERVAL_MS = 1000;
+const RTT_SAMPLES = 5;
 
 export function startOnline(view, hud, keyboard, { room }) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -63,7 +64,11 @@ export function startOnline(view, hud, keyboard, { room }) {
 
   const snaps = []; // { time, players: Map, bullets }
   let clockOffset = null; // estimated serverTime - performance.now()
+  // Round trip: median of the last few pings, so one late pong (e.g. while
+  // the page is still loading and the main thread is busy) does not show.
   let rtt = 100;
+  let rttMeasured = false;
+  const rttSamples = [];
   let ghosts = []; // own predicted bullets: { seq, x, y, vx, born, confirmed }
   let drawnRemote = null; // last drawn positions (debug / latency tests)
   let drawnLocal = null;
@@ -85,7 +90,14 @@ export function startOnline(view, hud, keyboard, { room }) {
 
   ws.addEventListener("open", () => {
     send({ t: "join", room });
-    setInterval(() => send({ t: "ping", c: performance.now() }), PING_INTERVAL_MS);
+    // ping often while the estimate is still forming, then once a second
+    let pings = 0;
+    const ping = () => {
+      send({ t: "ping", c: performance.now() });
+      pings += 1;
+      setTimeout(ping, pings < RTT_SAMPLES * 2 ? 250 : PING_INTERVAL_MS);
+    };
+    ping();
   });
   ws.addEventListener("close", () => {
     phase = "disconnected";
@@ -93,7 +105,13 @@ export function startOnline(view, hud, keyboard, { room }) {
   ws.addEventListener("message", (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.t === "snap") onSnapshot(msg);
-    else if (msg.t === "pong") rtt = rtt * 0.8 + (performance.now() - msg.c) * 0.2;
+    else if (msg.t === "pong") {
+      rttSamples.push(performance.now() - msg.c);
+      if (rttSamples.length > RTT_SAMPLES) rttSamples.shift();
+      const sorted = [...rttSamples].sort((x, y) => x - y);
+      rtt = sorted[Math.floor(sorted.length / 2)];
+      rttMeasured = true;
+    }
     else if (msg.t === "welcome") {
       myId = msg.id;
       roomCode = msg.room;
@@ -359,7 +377,7 @@ export function startOnline(view, hud, keyboard, { room }) {
       case PHASE_WAITING:
         return `Rakip bekleniyor... Oda: ${roomCode} (bu sayfanin linkini paylas)`;
       default: {
-        const base = `Sen: ${you} | Oda: ${roomCode} | Ping: ${Math.round(rtt)} ms`;
+        const base = `Sen: ${you} | Oda: ${roomCode} | Ping: ${rttMeasured ? Math.round(rtt) : "..."} ms`;
         if (!debug) return base + " | F3: debug";
         return (
           `${base} | FPS ${Math.round(fps)}` +
