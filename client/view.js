@@ -14,7 +14,10 @@ export function toPixi(x, y) {
 }
 
 export function createView() {
-  const app = new PIXI.Application({ width: WIDTH, height: HEIGHT });
+  // ?res=0.5 renders at half resolution (weak phones / testing); CSS still
+  // scales the canvas to the window
+  const res = Number(new URLSearchParams(location.search).get("res")) || 1;
+  const app = new PIXI.Application({ width: WIDTH, height: HEIGHT, resolution: Math.min(1, Math.max(0.1, res)) });
   document.body.appendChild(app.view);
 
   const background = PIXI.Sprite.from("./assets/background.jpg");

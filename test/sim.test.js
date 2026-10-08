@@ -76,6 +76,26 @@ test("down drops through a one-way platform", () => {
   assert.ok(sim.getPlayerState(2).y < 11, "fell through");
 });
 
+test("a short tap on down is enough to drop through the platform", () => {
+  const sim = createSim(planck, { playerIds: [2] });
+  run(sim, 120);
+  run(sim, 2, { 2: IN_DOWN }); // ~33 ms tap
+  run(sim, 120);
+  const s = sim.getPlayerState(2);
+  assert.ok(s.y < 10, `fell through, y=${s.y}`);
+  assert.equal(s.dropPlatform, -1, "drop state cleared after passing the platform");
+});
+
+test("after dropping through, the player lands on the next platform below", () => {
+  // player 1 spawns above platform 1 (x 22.5) at x=19, which overlaps platform 3 (x 10..20)
+  const sim = createSim(planck, { playerIds: [1] });
+  run(sim, 120);
+  sim.step({ 1: IN_DOWN });
+  run(sim, 120);
+  const s = sim.getPlayerState(1);
+  assert.ok(s.onGround && Math.abs(s.y - 7.5) < 0.05, `on platform 3, y=${s.y}`);
+});
+
 test("jumping up through a platform from below lands on top", () => {
   const sim = createSim(planck, { playerIds: [1] });
   run(sim, 120);

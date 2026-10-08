@@ -1,6 +1,13 @@
 /* global planck */
 import { createSim, DT_MS, CONFIG } from "../shared/sim.js";
-import { PHASE_PLAYING, PHASE_WAITING, PHASE_ENDED, decodePlayer, decodeBullet } from "../shared/protocol.js";
+import {
+  PHASE_PLAYING,
+  PHASE_WAITING,
+  PHASE_ENDED,
+  SNAPSHOT_EVERY_TICKS,
+  decodePlayer,
+  decodeBullet,
+} from "../shared/protocol.js";
 import { KEYMAP_ANY } from "./input.js";
 import { lerpPlayer } from "./local.js";
 
@@ -11,13 +18,22 @@ import { lerpPlayer } from "./local.js";
 //    snapshot arrives, the local sim is reset to the server's state for the
 //    last input the server processed (ack) and the not-yet-acked inputs are
 //    replayed on top (reconciliation). Any visual jump is smoothed out.
-//  - Remote player: interpolated between snapshots, shown INTERP_DELAY_MS in
-//    the past so there is always a snapshot on both sides.
+//  - Remote player: interpolated between snapshots, shown a little in the
+//    past so there is always a snapshot on both sides. How far in the past
+//    adapts to the measured snapshot arrival jitter.
+//  - Time dilation: the server reports how many of our inputs are waiting in
+//    its queue. Every queued input is latency the opponent sees, so the
+//    client ticks a few percent slower when the queue is too long and a few
+//    percent faster when it is about to run dry.
 //  - Bullets are server-owned. Your own shots appear instantly as "ghosts"
 //    that are tied to the server bullet by input seq; enemy bullets are
 //    interpolated together with the enemy.
 
-const INTERP_DELAY_MS = 100;
+const SNAP_INTERVAL_MS = DT_MS * SNAPSHOT_EVERY_TICKS;
+const MIN_INTERP_DELAY_MS = 25;
+const MAX_INTERP_DELAY_MS = 250;
+const MAX_SLOWDOWN = 0.08; // client tick rate may drop up to 8% to drain the server queue
+const MAX_SPEEDUP = 0.06;
 const SNAP_CORRECTION_M = 3; // larger prediction errors are snapped, not smoothed
 const CORRECTION_HALF_LIFE_MS = 60;
 const PING_INTERVAL_MS = 1000;
@@ -45,6 +61,20 @@ export function startOnline(view, hud, keyboard, { room }) {
   let clockOffset = null; // estimated serverTime - performance.now()
   let rtt = 100;
   let ghosts = []; // own predicted bullets: { seq, x, y, vx, born, confirmed }
+  let drawnRemote = null; // last drawn opponent position (debug / latency tests)
+  let interpDelay = 100; // ms behind the estimated server time we draw the opponent
+  let lateness = 0; // decaying max of how late snapshots arrive, ms
+  let queueAvg = 0; // smoothed server-side queue length of our inputs
+  let queueTarget = 2;
+  let tickScale = 1; // >1: ticks slower than real time (time dilation)
+  let fps = 60;
+  let debug = new URLSearchParams(location.search).has("debug");
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "F3") {
+      e.preventDefault();
+      debug = !debug;
+    }
+  });
 
   const send = (msg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
 
@@ -74,7 +104,20 @@ export function startOnline(view, hud, keyboard, { room }) {
   // read-only peek for debugging in the devtools console: __net
   window.__net = {
     get state() {
-      return { myId, roomCode, phase, epoch, rtt, pending: pending.length, offset: { ...offset }, local: curLocal, ghosts: ghosts.length, snaps: snaps.length };
+      return {
+        myId,
+        roomCode,
+        phase,
+        epoch,
+        rtt,
+        pending: pending.length,
+        offset: { ...offset },
+        local: curLocal,
+        ghosts: ghosts.length,
+        snaps: snaps.length,
+        drawnRemote,
+        dbg: { interpDelay, lateness, queueAvg, queueTarget, tickScale, fps },
+      };
     },
   };
 
@@ -90,10 +133,19 @@ export function startOnline(view, hud, keyboard, { room }) {
     if (clockOffset === null || Math.abs(sample - clockOffset) > 1000) clockOffset = sample;
     else clockOffset += (sample - clockOffset) * (sample > clockOffset ? 0.2 : 0.02);
 
+    // Interpolation delay = one snapshot interval + how late snapshots tend
+    // to arrive. Changed slowly so the opponent never visibly jumps.
+    lateness = Math.max(clockOffset - sample, lateness * 0.99);
+    const targetDelay = Math.min(
+      MAX_INTERP_DELAY_MS,
+      Math.max(MIN_INTERP_DELAY_MS, SNAP_INTERVAL_MS + lateness + 5)
+    );
+    interpDelay += (targetDelay - interpDelay) * 0.02;
+
     const players = new Map(msg.players.map((a) => [a[0], decodePlayer(a)]));
     const bullets = msg.bullets.map(decodeBullet);
     snaps.push({ time, players, bullets });
-    while (snaps.length > 2 && snaps[1].time < estServerNow(now) - INTERP_DELAY_MS - 500) snaps.shift();
+    while (snaps.length > 2 && snaps[1].time < estServerNow(now) - interpDelay - 500) snaps.shift();
 
     phase = msg.phase;
     winner = msg.winner;
@@ -111,6 +163,15 @@ export function startOnline(view, hud, keyboard, { room }) {
     }
 
     reconcile(me);
+
+    if (phase === PHASE_PLAYING) {
+      queueAvg += (me.queue - queueAvg) * 0.05;
+      queueTarget = me.queueTarget;
+      const err = queueAvg - queueTarget;
+      tickScale = 1 + Math.min(MAX_SLOWDOWN, Math.max(-MAX_SPEEDUP, err * 0.02));
+    } else {
+      tickScale = 1;
+    }
 
     // match own ghosts with server bullets via the input seq that fired them
     const ownSeqs = new Set(bullets.filter((b) => b.owner === myId).map((b) => b.seq));
@@ -201,10 +262,12 @@ export function startOnline(view, hud, keyboard, { room }) {
 
     // real elapsed time (Pixi's deltaMS is clamped at 100 ms, which would
     // make slow machines produce fewer than 60 inputs per second)
+    fps += (1000 / Math.max(1, frameMs) - fps) * 0.05;
     acc = Math.min(acc + frameMs, 250);
-    while (acc >= DT_MS) {
+    const tickMs = DT_MS * tickScale;
+    while (acc >= tickMs) {
       localTick();
-      acc -= DT_MS;
+      acc -= tickMs;
     }
     if (outbox.length > 0) {
       send({ t: "i", s: outboxFirstSeq, k: outbox });
@@ -215,10 +278,11 @@ export function startOnline(view, hud, keyboard, { room }) {
     offset.x *= decay;
     offset.y *= decay;
 
-    const remote = sampleRemote(estServerNow(now) - INTERP_DELAY_MS);
+    const remote = sampleRemote(estServerNow(now) - interpDelay);
     const players = remote.players;
+    drawnRemote = players[0] ?? null;
     if (curLocal) {
-      const l = lerpPlayer(prevLocal, curLocal, acc / DT_MS);
+      const l = lerpPlayer(prevLocal, curLocal, Math.min(1, acc / tickMs));
       players.push({ ...l, x: l.x + offset.x, y: l.y + offset.y });
     } else {
       const latest = snaps[snaps.length - 1]?.players.get(myId);
@@ -260,8 +324,17 @@ export function startOnline(view, hud, keyboard, { room }) {
         return "Oda dolu.";
       case PHASE_WAITING:
         return `Rakip bekleniyor... Oda: ${roomCode} (bu sayfanin linkini paylas)`;
-      default:
-        return `Sen: ${you} | Oda: ${roomCode} | Ping: ${Math.round(rtt)} ms`;
+      default: {
+        const base = `Sen: ${you} | Oda: ${roomCode} | Ping: ${Math.round(rtt)} ms`;
+        if (!debug) return base + " | F3: debug";
+        return (
+          `${base} | FPS ${Math.round(fps)}` +
+          ` | srvQ ${queueAvg.toFixed(1)}/${queueTarget}` +
+          ` | pending ${pending.length}` +
+          ` | interp ${Math.round(interpDelay)} ms` +
+          ` | tick x${tickScale.toFixed(2)}`
+        );
+      }
     }
   }
 }

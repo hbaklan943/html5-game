@@ -70,10 +70,10 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
   let winner = 0;
   let events = [];
 
-  for (const p of PLATFORMS) {
-    const body = world.createBody({ position: planck.Vec2(p.x, p.y) });
+  PLATFORMS.forEach((p, index) => {
+    const body = world.createBody({ position: planck.Vec2(p.x, p.y), userData: { platform: index } });
     body.createFixture(planck.Box(PLATFORM_HALF_W, PLATFORM_HALF_H), 0);
-  }
+  });
 
   for (const id of playerIds) {
     const body = world.createBody({
@@ -99,6 +99,10 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
       upHeld: false,
       shootHeld: false,
       cooldown: 0,
+      // index of the platform the player is dropping through (down key),
+      // -1 if none. Stays set until the player is fully below it, so a short
+      // tap on "down" is enough to fall through.
+      dropPlatform: -1,
     };
     players.set(id, player);
   }
@@ -118,6 +122,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
     const top = platform.getPosition().y + PLATFORM_HALF_H;
     if (
       player.input & IN_DOWN ||
+      platform.getUserData().platform === player.dropPlatform ||
       other.getLinearVelocity().y > 0 ||
       feet < top - CONFIG.landingTolerance
     ) {
@@ -133,6 +138,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
     player.stamina = CONFIG.maxStamina;
     player.onGround = false;
     player.cooldown = 0;
+    player.dropPlatform = -1;
   }
 
   function applyInput(player) {
@@ -155,6 +161,10 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
       }
     } else {
       vx *= CONFIG.groundDecay;
+    }
+
+    if ((inp & IN_DOWN) !== 0 && player.onGround) {
+      player.dropPlatform = groundPlatform(player);
     }
 
     const up = (inp & IN_UP) !== 0;
@@ -187,21 +197,30 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
     player.shootHeld = shoot;
   }
 
-  function computeGround(player) {
+  // index of the platform the player is standing on, -1 if none
+  function groundPlatform(player) {
     const pos = player.body.getPosition();
+    const feet = pos.y - CONFIG.playerHalf;
+    return PLATFORMS.findIndex(
+      (p) =>
+        Math.abs(feet - (p.y + PLATFORM_HALF_H)) < CONFIG.groundEpsilon &&
+        Math.abs(pos.x - p.x) < PLATFORM_HALF_W + CONFIG.playerHalf
+    );
+  }
+
+  function computeGround(player) {
+    if (player.dropPlatform !== -1) {
+      // done dropping once the head is below the platform's bottom
+      const plat = PLATFORMS[player.dropPlatform];
+      const pos = player.body.getPosition();
+      const passed = pos.y + CONFIG.playerHalf < plat.y - PLATFORM_HALF_H;
+      const offSide = Math.abs(pos.x - plat.x) >= PLATFORM_HALF_W + CONFIG.playerHalf;
+      if (passed || offSide) player.dropPlatform = -1;
+    }
     const vy = player.body.getLinearVelocity().y;
     if (vy > 0.01 || (player.input & IN_DOWN) !== 0) return false;
-    const feet = pos.y - CONFIG.playerHalf;
-    for (const p of PLATFORMS) {
-      const top = p.y + PLATFORM_HALF_H;
-      if (
-        Math.abs(feet - top) < CONFIG.groundEpsilon &&
-        Math.abs(pos.x - p.x) < PLATFORM_HALF_W + CONFIG.playerHalf
-      ) {
-        return true;
-      }
-    }
-    return false;
+    const index = groundPlatform(player);
+    return index !== -1 && index !== player.dropPlatform;
   }
 
   function stepBullets() {
@@ -306,6 +325,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
         upHeld: p.upHeld,
         shootHeld: p.shootHeld,
         cooldown: p.cooldown,
+        dropPlatform: p.dropPlatform,
       };
     },
 
@@ -321,6 +341,7 @@ export function createSim(planck, { playerIds = PLAYER_IDS, endsMatch = true } =
       p.upHeld = s.upHeld;
       p.shootHeld = s.shootHeld;
       p.cooldown = s.cooldown;
+      p.dropPlatform = s.dropPlatform;
     },
   };
 }

@@ -9,15 +9,21 @@ import {
   encodeBullet,
 } from "../shared/protocol.js";
 
-// Input queue tuning (in ticks). The server consumes exactly one input per
-// player per tick. A jitter buffer keeps it from running dry when packets
-// arrive unevenly; it grows when a client starves and shrinks back after a
-// quiet period. If the queue does run dry the last input is repeated for a
-// few ticks, then released (so a frozen tab does not keep running).
-const MIN_JITTER_BUFFER = 2;
+// Input queue (in ticks). The server consumes exactly one input per player
+// per tick. The queue must hold a few inputs so uneven packet arrival does
+// not leave it empty, but every queued input is added latency for the
+// opponent. So the server only *measures*: it reports the queue length and a
+// target (jitterBuffer) in each snapshot, and the client speeds up / slows
+// down its tick rate by a few percent to keep the queue at the target
+// (client/online.js, "time dilation"). The target grows when the queue runs
+// dry and shrinks back after a quiet period.
+// If the queue does run dry the last input is repeated for a few ticks, then
+// released (so a frozen tab does not keep running).
+const MIN_JITTER_BUFFER = 1;
 const MAX_JITTER_BUFFER = 6;
-const JITTER_SHRINK_AFTER_TICKS = 600;
-const MAX_QUEUE = 20;
+const JITTER_GROW_COOLDOWN_TICKS = 30;
+const JITTER_SHRINK_AFTER_TICKS = 300;
+const MAX_EXCESS_QUEUE = 12; // hard cap above target (e.g. a tab resuming after a stall)
 const MAX_REPEAT_TICKS = 6;
 
 export class Room {
@@ -49,8 +55,7 @@ export class Room {
       ack: 0,
       bits: 0,
       repeatTicks: 0,
-      buffering: true,
-      jitterBuffer: MIN_JITTER_BUFFER,
+      jitterBuffer: 2,
       ticksSinceStarve: 0,
     };
     this.clients.set(id, client);
@@ -79,7 +84,7 @@ export class Room {
     if (seq <= client.lastSeqReceived) return;
     client.lastSeqReceived = seq;
     client.queue.push({ seq, bits });
-    if (client.queue.length > MAX_QUEUE) {
+    if (client.queue.length > client.jitterBuffer + MAX_EXCESS_QUEUE) {
       if (process.env.NET_DEBUG) console.log(`[room ${this.code}] p${client.id} queue overflow ${client.queue.length}`);
       client.queue.splice(0, client.queue.length - client.jitterBuffer);
     }
@@ -95,25 +100,21 @@ export class Room {
       client.jitterBuffer -= 1;
       client.ticksSinceStarve = 0;
     }
-    if (client.buffering && client.queue.length >= client.jitterBuffer) {
-      client.buffering = false;
-    }
-    if (!client.buffering && client.queue.length > 0) {
+    if (client.queue.length > 0) {
       const { seq, bits } = client.queue.shift();
       client.ack = seq;
       client.bits = bits;
       client.repeatTicks = 0;
       return bits;
     }
-    // starved: rebuild the jitter buffer, repeat last input briefly
-    if (!client.buffering && client.ticksSinceStarve > 1) {
-      client.jitterBuffer = Math.min(client.jitterBuffer + 1, MAX_JITTER_BUFFER);
-      client.ticksSinceStarve = 0;
+    // starved: ask for a bigger buffer, repeat the last input briefly
+    if (client.ticksSinceStarve > JITTER_GROW_COOLDOWN_TICKS && client.jitterBuffer < MAX_JITTER_BUFFER) {
+      client.jitterBuffer += 1;
       if (process.env.NET_DEBUG) {
         console.log(`[room ${this.code}] p${client.id} starved at tick ${this.tick}, buffer -> ${client.jitterBuffer}`);
       }
     }
-    client.buffering = true;
+    client.ticksSinceStarve = 0;
     client.repeatTicks += 1;
     if (client.repeatTicks > MAX_REPEAT_TICKS) client.bits = 0;
     return client.bits;
@@ -136,8 +137,10 @@ export class Room {
 
   broadcastSnapshot() {
     const players = PLAYER_IDS.filter((id) => this.clients.has(id)).map((id) =>
-      encodePlayer(this.sim.getPlayerState(id), this.clients.get(id).ack)
-    );
+    {
+      const c = this.clients.get(id);
+      return encodePlayer(this.sim.getPlayerState(id), c.ack, c.queue.length, c.jitterBuffer);
+    });
     const msg = JSON.stringify({
       t: "snap",
       tick: this.tick,

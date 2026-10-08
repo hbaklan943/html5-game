@@ -14,7 +14,7 @@
 //   { t: "pong", c }
 //   { t: "full" }                             room already has two players
 
-export const SNAPSHOT_EVERY_TICKS = 2; // 60 Hz sim -> 30 Hz snapshots
+export const SNAPSHOT_EVERY_TICKS = 1; // snapshots at the full 60 Hz (~250 bytes each)
 export const MAX_INPUT_BITS = 31;
 export const MAX_INPUTS_PER_MESSAGE = 20;
 
@@ -22,7 +22,9 @@ export const PHASE_WAITING = "waiting";
 export const PHASE_PLAYING = "playing";
 export const PHASE_ENDED = "ended";
 
-export function encodePlayer(s, ack) {
+// ack: last input seq applied; queue/target: that player's server input queue
+// length and the length it should be (used by the client's time dilation)
+export function encodePlayer(s, ack, queue, target) {
   return [
     s.id,
     s.x,
@@ -36,7 +38,10 @@ export function encodePlayer(s, ack) {
     s.upHeld ? 1 : 0,
     s.shootHeld ? 1 : 0,
     s.cooldown,
+    s.dropPlatform,
     ack,
+    queue,
+    target,
   ];
 }
 
@@ -54,7 +59,10 @@ export function decodePlayer(a) {
     upHeld: a[9] === 1,
     shootHeld: a[10] === 1,
     cooldown: a[11],
-    ack: a[12],
+    dropPlatform: a[12],
+    ack: a[13],
+    queue: a[14],
+    queueTarget: a[15],
   };
 }
 
