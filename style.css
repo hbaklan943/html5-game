@@ -8,15 +8,37 @@ body {
   overflow: hidden;
 }
 
+/* the game renders at 1920x1080; scale it to fit any window, keep 16:9 */
 canvas {
-  vertical-align: bottom
+  vertical-align: bottom;
+  display: block;
+  width: min(100vw, 177.78vh);
+  height: min(56.25vw, 100vh);
+  margin: 0 auto;
+}
+
+body {
+  background: black;
 }
 
 .heading {
   position: absolute;
   width: 100%;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.heading h1 {
+  margin-bottom: 0;
+}
+
+#status {
+  margin: 4px 0 0;
+  color: bisque;
+  font-size: 20px;
+  text-shadow: 2px 2px 0px black;
 }
 
 #victory-div {

@@ -1,0 +1,15 @@
+[Unit]
+Description=Fight!!! game server
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/html5-game-web
+ExecStart=/usr/bin/node server/index.js
+Environment=PORT=8080
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

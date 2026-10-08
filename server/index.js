@@ -1,0 +1,191 @@
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { performance } from "node:perf_hooks";
+import { WebSocketServer } from "ws";
+import { Room } from "./room.js";
+import { DT_MS } from "../shared/sim.js";
+import { MAX_INPUT_BITS, MAX_INPUTS_PER_MESSAGE } from "../shared/protocol.js";
+
+const PORT = Number(process.env.PORT) || 8080;
+const HOST = process.env.HOST || "0.0.0.0";
+// Testing aid: LAG_MS=120 adds ~120 ms round trip (half each way) and
+// JITTER_MS=20 adds random extra delay, to feel the netcode on localhost.
+const LAG_MS = Number(process.env.LAG_MS) || 0;
+const JITTER_MS = Number(process.env.JITTER_MS) || 0;
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+// ---------------------------------------------------------------- static files
+// Only these paths are public; server code, node_modules, .git stay private.
+const PUBLIC = ["index.html", "style.css", "assets/", "client/", "shared/", "dev_dependencies/"];
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+};
+
+const server = http.createServer(async (req, res) => {
+  let rel;
+  try {
+    rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "");
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
+  if (rel === "") rel = "index.html";
+  if (rel === "healthz") {
+    res.writeHead(200, { "content-type": "text/plain" }).end("ok");
+    return;
+  }
+  const file = path.resolve(ROOT, rel);
+  const inRoot = file.startsWith(ROOT + path.sep);
+  const allowed = PUBLIC.some((p) => (p.endsWith("/") ? rel.startsWith(p) : rel === p));
+  const type = TYPES[path.extname(file)];
+  if (!inRoot || !allowed || !type || rel.includes("..")) {
+    res.writeHead(404).end();
+    return;
+  }
+  try {
+    const body = await readFile(file);
+    res.writeHead(200, { "content-type": type, "cache-control": "no-cache" }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+
+// ---------------------------------------------------------------- rooms
+const rooms = new Map(); // code -> Room
+
+function randomCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code;
+  do {
+    code = Array.from({ length: 5 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
+  } while (rooms.has(code));
+  return code;
+}
+
+function findRoom(requested) {
+  if (requested) {
+    const code = String(requested).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+    if (!code) return null;
+    let room = rooms.get(code);
+    if (!room) {
+      room = new Room(code, false);
+      rooms.set(code, room);
+    }
+    return room;
+  }
+  for (const room of rooms.values()) {
+    if (room.isPublic && !room.isFull) return room;
+  }
+  const room = new Room(randomCode(), true);
+  rooms.set(room.code, room);
+  return room;
+}
+
+// ---------------------------------------------------------------- websocket
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
+
+// Delayed delivery that keeps message order even with jitter.
+function delayed(fn) {
+  if (!LAG_MS && !JITTER_MS) return fn;
+  let lastAt = 0;
+  return (...args) => {
+    const at = Math.max(lastAt, Date.now() + LAG_MS / 2 + Math.random() * JITTER_MS);
+    lastAt = at;
+    setTimeout(() => fn(...args), at - Date.now());
+  };
+}
+
+wss.on("connection", (ws) => {
+  if (LAG_MS || JITTER_MS) {
+    const rawSend = ws.send.bind(ws);
+    ws.send = delayed((data) => ws.readyState === ws.OPEN && rawSend(data));
+  }
+  let room = null;
+  let client = null;
+  ws.isAlive = true;
+  ws.on("pong", () => (ws.isAlive = true));
+
+  ws.on("message", delayed((data) => {
+    if (ws.readyState !== ws.OPEN) return; // delayed message after close
+    let msg;
+    try {
+      msg = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== "object") return;
+
+    if (msg.t === "i" && client) {
+      const first = msg.s;
+      const list = msg.k;
+      if (!Number.isInteger(first) || !Array.isArray(list) || list.length > MAX_INPUTS_PER_MESSAGE) return;
+      list.forEach((bits, i) => {
+        if (Number.isInteger(bits) && bits >= 0 && bits <= MAX_INPUT_BITS) {
+          room.onInput(client, first + i, bits);
+        }
+      });
+    } else if (msg.t === "ping") {
+      ws.send(JSON.stringify({ t: "pong", c: msg.c }));
+    } else if (msg.t === "join" && !client) {
+      const target = findRoom(msg.room);
+      if (!target || target.isFull) {
+        ws.send(JSON.stringify({ t: "full" }));
+        return;
+      }
+      room = target;
+      client = room.addClient(ws);
+      ws.send(JSON.stringify({ t: "welcome", id: client.id, room: room.code }));
+      console.log(`[room ${room.code}] player ${client.id} joined (${room.clients.size}/2)`);
+    } else if (msg.t === "rematch" && client) {
+      room.onRematch();
+    }
+  }));
+
+  ws.on("close", () => {
+    if (!room || !client) return;
+    room.removeClient(client.id);
+    console.log(`[room ${room.code}] player ${client.id} left (${room.clients.size}/2)`);
+    if (room.isEmpty) rooms.delete(room.code);
+  });
+});
+
+// drop connections that stopped answering (e.g. laptop lid closed)
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) {
+      ws.terminate();
+      continue;
+    }
+    ws.isAlive = false;
+    ws.ping();
+  }
+}, 10000);
+
+// ---------------------------------------------------------------- fixed-step loop
+// setInterval drifts and is coarse; accumulate real elapsed time instead and
+// run as many 60 Hz ticks as are due.
+let last = performance.now();
+let acc = 0;
+function loop() {
+  const now = performance.now();
+  acc += now - last;
+  last = now;
+  if (acc > 250) acc = 250; // after a long stall, do not try to catch up forever
+  while (acc >= DT_MS) {
+    for (const room of rooms.values()) room.update();
+    acc -= DT_MS;
+  }
+  setTimeout(loop, 1);
+}
+loop();
+
+server.listen(PORT, HOST, () => {
+  console.log(`listening on http://${HOST}:${PORT}`);
+  if (LAG_MS || JITTER_MS) console.log(`simulated lag: ${LAG_MS} ms rtt, ${JITTER_MS} ms jitter`);
+});
