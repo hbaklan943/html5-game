@@ -11,7 +11,8 @@
 // server -> client
 //   { t: "welcome", id, room }
 //   { t: "snap", tick, phase, epoch, winner, players: [...], bullets: [...],
-//     hits: [[owner, seq], ...] }              bullets that hit since last snap
+//     ev: [...] }                              sim events since the last snapshot
+//                                             (encodeEvent), for sounds/effects
 //   { t: "pong", c }
 //   { t: "full" }                             room already has two players
 
@@ -65,6 +66,47 @@ export function decodePlayer(a) {
     queue: a[14],
     queueTarget: a[15],
   };
+}
+
+// Sim events (see sim.step) as short arrays. Positions are rounded: they
+// only place effects, they never feed back into the simulation.
+const r2 = (v) => Math.round(v * 100) / 100;
+export function encodeEvent(e) {
+  switch (e.type) {
+    case "shot":
+      return ["s", e.owner, r2(e.x), r2(e.y), e.vx];
+    case "hit":
+      return ["h", e.target, e.owner, e.seq, r2(e.x), r2(e.y), e.dir];
+    case "jump":
+      return ["j", e.id, r2(e.x), r2(e.y), e.double ? 1 : 0];
+    case "land":
+      return ["l", e.id, r2(e.x), r2(e.y), r2(e.speed)];
+    case "death":
+      return ["d", e.target, r2(e.x), r2(e.y)];
+    case "win":
+      return ["w", e.winner];
+    default:
+      return null;
+  }
+}
+
+export function decodeEvent(a) {
+  switch (a[0]) {
+    case "s":
+      return { type: "shot", owner: a[1], x: a[2], y: a[3], vx: a[4] };
+    case "h":
+      return { type: "hit", target: a[1], owner: a[2], seq: a[3], x: a[4], y: a[5], dir: a[6] };
+    case "j":
+      return { type: "jump", id: a[1], x: a[2], y: a[3], double: a[4] === 1 };
+    case "l":
+      return { type: "land", id: a[1], x: a[2], y: a[3], speed: a[4] };
+    case "d":
+      return { type: "death", target: a[1], x: a[2], y: a[3] };
+    case "w":
+      return { type: "win", winner: a[1] };
+    default:
+      return null;
+  }
 }
 
 export function encodeBullet(b) {

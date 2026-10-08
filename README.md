@@ -19,6 +19,8 @@ npm start            # http://localhost:8080
 Kontroller (online): ok tuşları **veya** WASD; ateş: Shift / Space / J; aşağı tuşu: platformdan in.
 Local: Kırmızı = oklar + Shift, Mavi = WASD + Space.
 
+Ses: **M** tuşu ya da üstteki 🔊 butonu ile aç/kapat (tarayıcı hatırlar).
+
 Telefon/tablet: ekranda butonlar çıkar (sol: ◀ ▶, sağ: ATEŞ, ▲ zıpla, ▼ aşağı). Birden fazla parmak
 aynı anda çalışır, parmak ◀ ile ▶ arasında kaydırılabilir. Yatay tut; Android'de "Tam ekran"
 butonu tarayıcı çubuklarını gizler. Masaüstünde butonları denemek için `?touch`.
@@ -64,6 +66,8 @@ client/view.js       Pixi render + kamera (sadece çizer, oyun mantığı yok).
 client/hud.js        Can, durum yazısı, kazanan ekranı.
 client/input.js      Klavye → input bitmask.
 client/touch.js      Dokunmatik butonlar (klavyede sanal tuşlara basar, ayrı input yolu yok).
+client/feedback.js   Oyun olayları (atış, isabet, zıplama, iniş, ölüm) → ses + görsel efekt.
+client/sfx.js        Sesler, Web Audio ile kodda sentezlenir (dosya yok).
 ```
 
 Akış: istemci her tick'te (ekran karesinden bağımsız, ~4 ms'lik zamanlayıcıyla) input'unu

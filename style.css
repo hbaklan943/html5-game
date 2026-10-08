@@ -84,6 +84,19 @@ canvas {
   display: none;
 }
 
+.mute-button {
+  pointer-events: auto;
+  margin-top: 0.35em;
+  padding: 0.15em 0.5em;
+  font: inherit;
+  font-size: 0.95em;
+  line-height: 1.2;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 0.5em;
+  cursor: pointer;
+}
+
 .player-card {
   --team: white;
   display: flex;

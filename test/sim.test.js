@@ -179,3 +179,39 @@ test("prediction sim (1 player) matches server sim (2 players) for that player",
   }
   assert.deepEqual(client.getPlayerState(1), server.getPlayerState(1));
 });
+
+test("events for effects: jump, double jump, land, death with positions", () => {
+  const sim = createSim(planck, { playerIds: [1] });
+  const all = [];
+  const step = (inp) => all.push(...sim.step(inp));
+  for (let i = 0; i < f(120); i++) step({});
+  assert.ok(all.some((e) => e.type === "land" && e.id === 1 && e.speed > 1), "landed after spawn");
+  all.length = 0;
+  step({ 1: IN_UP });
+  for (let i = 0; i < f(10); i++) step({});
+  step({ 1: IN_UP });
+  for (let i = 0; i < f(120); i++) step({});
+  const jumps = all.filter((e) => e.type === "jump");
+  assert.deepEqual(jumps.map((j) => j.double), [false, true]);
+  assert.equal(all.filter((e) => e.type === "land").length, 1);
+  all.length = 0;
+  for (let i = 0; i < f(300) && !all.some((e) => e.type === "death"); i++) step({ 1: IN_DOWN });
+  const death = all.find((e) => e.type === "death");
+  assert.ok(death && Number.isFinite(death.x) && death.y < 0.5);
+});
+
+test("protocol: events survive encode/decode", async () => {
+  const { encodeEvent, decodeEvent } = await import("../shared/protocol.js");
+  const events = [
+    { type: "shot", owner: 1, x: 1.234, y: 2, vx: 15 },
+    { type: "hit", target: 2, owner: 1, seq: 7, x: 3, y: 4, dir: -1 },
+    { type: "jump", id: 1, x: 5, y: 6, double: true },
+    { type: "land", id: 2, x: 7, y: 8, speed: 9.876 },
+    { type: "death", target: 1, x: 9, y: -0.5 },
+    { type: "win", winner: 2 },
+  ];
+  for (const e of events) {
+    const back = decodeEvent(JSON.parse(JSON.stringify(encodeEvent(e))));
+    for (const [k, v] of Object.entries(e)) assert.ok(Math.abs((back[k] - v) || 0) < 0.01 || back[k] === v, `${e.type}.${k}`);
+  }
+});

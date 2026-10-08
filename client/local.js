@@ -4,7 +4,7 @@ import { KEYMAP_ARROWS, KEYMAP_WASD } from "./input.js";
 
 // Same-keyboard two player mode, running the shared sim locally.
 // Red (1): arrows + shift. Blue (2): WASD + space.
-export function startLocal(view, hud, keyboard) {
+export function startLocal(view, hud, keyboard, feedback) {
   const sim = createSim(planck);
   let prev = snapshot();
   let acc = 0;
@@ -27,7 +27,8 @@ export function startLocal(view, hud, keyboard) {
     lastFrame = now;
     while (acc >= DT_MS) {
       prev = snapshot();
-      sim.step({ 1: keyboard.bits(KEYMAP_ARROWS), 2: keyboard.bits(KEYMAP_WASD) });
+      const events = sim.step({ 1: keyboard.bits(KEYMAP_ARROWS), 2: keyboard.bits(KEYMAP_WASD) });
+      events.forEach(feedback.handle);
       keyboard.endTick();
       acc -= DT_MS;
     }
@@ -43,5 +44,5 @@ export function startLocal(view, hud, keyboard) {
 export function lerpPlayer(a, b, t) {
   // don't smear across a respawn teleport
   if (Math.abs(a.x - b.x) > 3 || Math.abs(a.y - b.y) > 3) return b;
-  return { id: b.id, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dir: b.dir };
+  return { id: b.id, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dir: b.dir, vx: b.vx, onGround: b.onGround };
 }

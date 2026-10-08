@@ -6,6 +6,7 @@ import {
   PHASE_ENDED,
   decodePlayer,
   decodeBullet,
+  decodeEvent,
 } from "../shared/protocol.js";
 import { KEYMAP_ANY } from "./input.js";
 import { lerpPlayer } from "./local.js";
@@ -43,7 +44,7 @@ const CORRECTION_HALF_LIFE_MS = 60;
 const PING_INTERVAL_MS = 1000;
 const RTT_SAMPLES = 5;
 
-export function startOnline(view, hud, keyboard, { room }) {
+export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${proto}//${location.host}/ws`);
 
@@ -116,6 +117,7 @@ export function startOnline(view, hud, keyboard, { room }) {
       myId = msg.id;
       roomCode = msg.room;
       hud.setYou(myId);
+      onMe?.(myId);
       predict = createSim(planck, { playerIds: [myId], endsMatch: false });
       const url = new URL(location.href);
       url.searchParams.set("room", roomCode);
@@ -166,6 +168,14 @@ export function startOnline(view, hud, keyboard, { room }) {
     interpDelay += (targetDelay - interpDelay) * 0.02;
 
     const players = new Map(msg.players.map((a) => [a[0], decodePlayer(a)]));
+    const events = (msg.ev ?? []).map(decodeEvent).filter(Boolean);
+    // Effects: our own shots, jumps and landings were already shown when we
+    // predicted them; everything else (hits, deaths, the opponent) comes
+    // from the server.
+    for (const e of events) {
+      const ownPredicted = (e.type === "shot" && e.owner === myId) || ((e.type === "jump" || e.type === "land") && e.id === myId);
+      if (!ownPredicted) feedback.handle(e);
+    }
     const bullets = msg.bullets.map(decodeBullet);
     snaps.push({ time, players, bullets });
     while (snaps.length > 2 && snaps[1].time < estServerNow(now) - interpDelay - 500) snaps.shift();
@@ -199,7 +209,7 @@ export function startOnline(view, hud, keyboard, { room }) {
     // match own ghosts with server bullets via the input seq that fired them
     const ownSeqs = new Set(bullets.filter((b) => b.owner === myId).map((b) => b.seq));
     // a point-blank hit never shows up as a bullet in any snapshot
-    const ownHits = new Set((msg.hits ?? []).filter(([owner]) => owner === myId).map(([, s]) => s));
+    const ownHits = new Set(events.filter((e) => e.type === "hit" && e.owner === myId).map((e) => e.seq));
     ghosts = ghosts.filter((g) => {
       if (ownHits.has(g.seq)) return false;
       if (ownSeqs.has(g.seq)) {
@@ -249,6 +259,8 @@ export function startOnline(view, hud, keyboard, { room }) {
       if (e.type === "shot") {
         ghosts.push({ seq, x: e.x, y: e.y, vx: e.vx, born: performance.now(), confirmed: false });
       }
+      // predicted: instant feedback for our own actions (deaths come from the server)
+      if (e.type === "shot" || e.type === "jump" || e.type === "land") feedback.handle(e);
     }
     prevLocal = curLocal;
     curLocal = predict.getPlayerState(myId);

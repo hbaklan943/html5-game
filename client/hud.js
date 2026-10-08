@@ -83,6 +83,20 @@ export function createHud() {
       victoryText.textContent = WIN_TEXT[winnerId] + extra;
       victory.style.display = "flex";
     },
+    // speaker button + M key
+    bindMute(sfx) {
+      const button = document.getElementById("mute-button");
+      const render = (muted) => {
+        button.textContent = muted ? "🔇" : "🔊";
+        button.title = muted ? "Sesi aç (M)" : "Sesi kapat (M)";
+      };
+      render(sfx.muted);
+      sfx.onMuteChange(render);
+      button.addEventListener("click", () => sfx.setMuted(!sfx.muted));
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "KeyM" && !e.repeat) sfx.setMuted(!sfx.muted);
+      });
+    },
     setRestartLabel(text) {
       restart.textContent = text;
     },
