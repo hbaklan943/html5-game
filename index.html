@@ -1,34 +1,46 @@
-<!--index.html-->
-
 <!DOCTYPE html>
-<html>
+<html lang="tr">
   <head>
     <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
     <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-eval'"
+      content="default-src 'self'; script-src 'self' 'unsafe-eval'; connect-src 'self' ws: wss:"
     />
-    <title>Hello World!</title>
+    <meta name="theme-color" content="#000000" />
+    <title>Fight!!!</title>
     <link rel="stylesheet" href="./style.css" />
     <script defer src="./dev_dependencies/stats.min.js"></script>
     <script defer src="./dev_dependencies/init_stats.js"></script>
-    <script defer src="./utils/coordinate-converter.js"></script>
     <script defer src="./assets/pixi.js"></script>
     <script defer src="./assets/planck.js"></script>
-    <script defer type="module" src="./renderer.js"></script>
+    <script type="module" src="./client/main.js"></script>
   </head>
   <body>
-    <div class="heading">
-      <h1>Fight!!!</h1>
+    <div class="hud-top">
+      <div class="player-card team-blue" id="card-2">
+        <div class="card-name">Mavi <span class="you-tag">SEN</span></div>
+        <div class="hearts"></div>
+      </div>
+      <div class="heading">
+        <h1>Fight!!!</h1>
+        <p id="status"></p>
+      </div>
+      <div class="player-card team-red" id="card-1">
+        <div class="card-name">Kırmızı <span class="you-tag">SEN</span></div>
+        <div class="hearts"></div>
+      </div>
     </div>
+
     <div id="victory-div">
       <h1 id="victory-p">Mavi/Kirmizi Kazandi</h1>
       <button id="restart-button">Restart</button>
     </div>
-    <div class="health-div">
-      <p class="health-p" id="health-left">2❤</p>
-      <p class="health-p" id="health-right">2❤</p>
-    </div>
+
+    <div class="rotate-hint">Telefonu yan çevir</div>
   </body>
 </html>
