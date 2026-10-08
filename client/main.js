@@ -20,7 +20,10 @@ let meId = null; // set by online mode once the server assigns our player
 const feedback = createFeedback(view, sfx, () => meId);
 // ?debug: trigger effects from the devtools console, e.g.
 //   __fx.handle({ type: "hit", target: 1, owner: 2, x: 19, y: 11.5, dir: 1 })
-if (params.has("debug")) window.__fx = feedback;
+if (params.has("debug")) {
+  window.__fx = feedback;
+  window.__view = view;
+}
 
 // FPS meter (dev tool): only in debug mode, toggled together with F3
 if (typeof stats !== "undefined") {
