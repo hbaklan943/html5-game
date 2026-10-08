@@ -32,7 +32,10 @@ export function createKeyboard() {
   // fingers can hold the same button
   const virtual = new Map();
 
+  const typing = (e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+
   window.addEventListener("keydown", (e) => {
+    if (typing(e)) return; // menu text fields: letters are letters, not controls
     if (known.has(e.code)) e.preventDefault(); // no page scroll on arrows/space
     if (e.repeat) return;
     held.add(e.code);

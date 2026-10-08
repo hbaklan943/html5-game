@@ -6,7 +6,7 @@ import { performance } from "node:perf_hooks";
 import { WebSocketServer } from "ws";
 import { Room } from "./room.js";
 import { DT_MS } from "../shared/sim.js";
-import { MAX_INPUT_BITS, MAX_INPUTS_PER_MESSAGE } from "../shared/protocol.js";
+import { MAX_INPUT_BITS, MAX_INPUTS_PER_MESSAGE, cleanRoomCode } from "../shared/protocol.js";
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || "0.0.0.0";
@@ -25,6 +25,7 @@ const TYPES = {
   ".css": "text/css; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".woff2": "font/woff2",
 };
 
 const server = http.createServer(async (req, res) => {
@@ -68,23 +69,28 @@ function randomCode() {
   return code;
 }
 
-function findRoom(requested) {
-  if (requested) {
-    const code = String(requested).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
-    if (!code) return null;
-    let room = rooms.get(code);
-    if (!room) {
-      room = new Room(code, false);
-      rooms.set(code, room);
-    }
-    return room;
+// -> { room } or { error }
+function findRoom(mode, requested) {
+  if (mode === "create") {
+    const room = new Room(randomCode(), false);
+    rooms.set(room.code, room);
+    return { room };
   }
+  if (mode === "join") {
+    const code = cleanRoomCode(requested);
+    if (!code) return { error: "bad_code" };
+    const room = rooms.get(code);
+    if (!room) return { error: "not_found" };
+    if (room.isFull) return { error: "full" };
+    return { room };
+  }
+  // quick match
   for (const room of rooms.values()) {
-    if (room.isPublic && !room.isFull) return room;
+    if (room.isPublic && !room.isFull) return { room };
   }
   const room = new Room(randomCode(), true);
   rooms.set(room.code, room);
-  return room;
+  return { room };
 }
 
 // ---------------------------------------------------------------- websocket
@@ -133,17 +139,19 @@ wss.on("connection", (ws) => {
     } else if (msg.t === "ping") {
       ws.send(JSON.stringify({ t: "pong", c: msg.c }));
     } else if (msg.t === "join" && !client) {
-      const target = findRoom(msg.room);
-      if (!target || target.isFull) {
-        ws.send(JSON.stringify({ t: "full" }));
+      const found = findRoom(msg.mode, msg.room);
+      if (found.error) {
+        ws.send(JSON.stringify({ t: "error", code: found.error }));
         return;
       }
-      room = target;
-      client = room.addClient(ws);
-      ws.send(JSON.stringify({ t: "welcome", id: client.id, room: room.code }));
-      console.log(`[room ${room.code}] player ${client.id} joined (${room.clients.size}/2)`);
-    } else if (msg.t === "rematch" && client) {
-      room.onRematch();
+      room = found.room;
+      // welcome first, so the client knows its id before the room roster
+      const id = room.nextFreeId();
+      ws.send(JSON.stringify({ t: "welcome", id, room: room.code }));
+      client = room.addClient(ws, msg.name);
+      console.log(`[room ${room.code}] ${client.name} joined as ${client.id} (${room.clients.size}/2)`);
+    } else if (msg.t === "ready" && client) {
+      room.onReady(client, msg.v);
     }
   }));
 

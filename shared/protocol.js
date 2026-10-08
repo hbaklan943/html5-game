@@ -3,26 +3,47 @@
 // format) can be swapped later without touching game code.
 //
 // client -> server
-//   { t: "join", room?: string }
+//   { t: "join", mode: "quick" | "create" | "join", room?: code, name }
+//   { t: "ready", v: bool }                   lobby: ready; after a match: rematch
 //   { t: "i", s: firstSeq, k: [inputBits...] } inputs of consecutive ticks
 //                                             (one per 60 Hz tick), one message per frame
 //   { t: "ping", c: clientTimeMs }
-//   { t: "rematch" }
 // server -> client
 //   { t: "welcome", id, room }
-//   { t: "snap", tick, phase, epoch, winner, players: [...], bullets: [...],
+//   { t: "room", code, quick, phase, players: [{ id, name, ready }] }   on any change
+//   { t: "error", code: "not_found" | "full" | "bad_code" }
+//   { t: "snap", tick, phase, epoch, winner, cd, players: [...], bullets: [...],
 //     ev: [...] }                              sim events since the last snapshot
 //                                             (encodeEvent), for sounds/effects
 //   { t: "pong", c }
-//   { t: "full" }                             room already has two players
 
 export const SNAPSHOT_EVERY_TICKS = 1; // snapshots at the full 60 Hz (~250 bytes each)
 export const MAX_INPUT_BITS = 31;
 export const MAX_INPUTS_PER_MESSAGE = 20;
 
-export const PHASE_WAITING = "waiting";
+export const PHASE_WAITING = "waiting"; // one player in the room
+export const PHASE_LOBBY = "lobby"; // two players, waiting for both to be ready
+export const PHASE_COUNTDOWN = "countdown"; // cd = ticks until the round starts
 export const PHASE_PLAYING = "playing";
-export const PHASE_ENDED = "ended";
+export const PHASE_ENDED = "ended"; // ready = wants a rematch
+export const COUNTDOWN_SECONDS = 3;
+export const MAX_NAME_LENGTH = 16;
+
+export function cleanName(name, fallback) {
+  const s = String(name ?? "")
+    .replace(/[\u0000-\u001f\u007f<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_NAME_LENGTH);
+  return s || fallback;
+}
+
+export function cleanRoomCode(code) {
+  return String(code ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 12);
+}
 
 // ack: last input seq applied; queue/target: that player's server input queue
 // length and the length it should be (used by the client's time dilation)

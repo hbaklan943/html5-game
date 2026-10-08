@@ -155,8 +155,8 @@ export function createView() {
   const MAX_PARTICLES = 400;
 
   function updateCamera(players, dt) {
-    if (players.length === 0) return;
-    const target = cameraTarget(players);
+    // nobody in the arena (menu): frame the whole map
+    const target = players.length ? cameraTarget(players) : { x: 15, y: 9.4, zoom: 1 };
 
     if (!camera.ready) {
       Object.assign(camera, target, { ready: true });

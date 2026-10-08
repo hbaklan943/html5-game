@@ -2,8 +2,6 @@
 import { createSim, DT_MS, CONFIG } from "../shared/sim.js";
 import {
   PHASE_PLAYING,
-  PHASE_WAITING,
-  PHASE_ENDED,
   decodePlayer,
   decodeBullet,
   decodeEvent,
@@ -44,7 +42,8 @@ const CORRECTION_HALF_LIFE_MS = 60;
 const PING_INTERVAL_MS = 1000;
 const RTT_SAMPLES = 5;
 
-export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
+// mode: "quick" | "create" | "join"; ui: client/ui.js; onFail(errorCode)
+export function startOnline(view, hud, keyboard, feedback, { mode, room, name, ui, onMe, onFail }) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${proto}//${location.host}/ws`);
 
@@ -54,6 +53,7 @@ export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
   let phase = "connecting";
   let epoch = -1;
   let winner = 0;
+  let countdown = 0; // ticks left before the round starts
   let seq = 0;
   let pending = []; // inputs not yet acked by the server: { seq, bits }
   let prevLocal = null; // predicted local state, previous and current tick
@@ -90,7 +90,7 @@ export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
   const send = (msg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
 
   ws.addEventListener("open", () => {
-    send({ t: "join", room });
+    send({ t: "join", mode, room, name });
     // ping often while the estimate is still forming, then once a second
     let pings = 0;
     const ping = () => {
@@ -100,8 +100,18 @@ export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
     };
     ping();
   });
+  let leaving = false;
   ws.addEventListener("close", () => {
     phase = "disconnected";
+    if (!leaving) ui.showMessage("Bağlantı", "Bağlantı koptu", "Sunucuyla bağlantı kesildi.");
+  });
+  ui.bindRoom({
+    ready: (v) => send({ t: "ready", v }),
+    leave: () => {
+      leaving = true;
+      ws.close();
+      location.href = location.pathname; // back to a fresh menu
+    },
   });
   ws.addEventListener("message", (ev) => {
     const msg = JSON.parse(ev.data);
@@ -117,13 +127,18 @@ export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
       myId = msg.id;
       roomCode = msg.room;
       hud.setYou(myId);
+      ui.setMe(myId);
       onMe?.(myId);
       predict = createSim(planck, { playerIds: [myId], endsMatch: false });
       const url = new URL(location.href);
       url.searchParams.set("room", roomCode);
       history.replaceState(null, "", url);
-    } else if (msg.t === "full") {
-      phase = "full";
+    } else if (msg.t === "room") {
+      ui.setRoom(msg);
+      for (const p of msg.players) hud.setName(p.id, p.name);
+    } else if (msg.t === "error") {
+      leaving = true;
+      onFail?.(msg.code);
     }
   });
 
@@ -148,8 +163,6 @@ export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
     },
   };
 
-  hud.setRestartLabel("Rovans");
-  hud.onRestart(() => send({ t: "rematch" }));
 
   function onSnapshot(msg) {
     const now = performance.now();
@@ -182,6 +195,7 @@ export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
 
     phase = msg.phase;
     winner = msg.winner;
+    countdown = msg.cd ?? 0;
     for (const id of [1, 2]) hud.setHealth(id, players.get(id)?.health);
 
     const me = players.get(myId);
@@ -374,24 +388,16 @@ export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
       bullets.filter((b) => b.x > CONFIG.bulletMinX && b.x < CONFIG.bulletMaxX)
     );
 
-    hud.showWinner(phase === PHASE_ENDED ? winner : 0, winner === myId ? " (Sen)" : "");
+    if (phase !== "disconnected") ui.update({ phase, winner, countdown });
     hud.setStatus(statusText());
   });
 
   function statusText() {
-    const you = myId === 1 ? "Kirmizi" : myId === 2 ? "Mavi" : "";
     switch (phase) {
-      case "connecting":
-        return "Sunucuya baglaniliyor...";
-      case "disconnected":
-        return "Baglanti koptu. Sayfayi yenile.";
-      case "full":
-        return "Oda dolu.";
-      case PHASE_WAITING:
-        return `Rakip bekleniyor... Oda: ${roomCode} (bu sayfanin linkini paylas)`;
-      default: {
-        const base = `Sen: ${you} | Oda: ${roomCode} | Ping: ${rttMeasured ? Math.round(rtt) : "..."} ms`;
-        if (!debug) return document.body.classList.contains("is-touch") ? base : base + " | F3: debug";
+      case "playing":
+      case "countdown": {
+        const base = `${roomCode} · ${rttMeasured ? Math.round(rtt) : "…"} ms`;
+        if (!debug) return base;
         return (
           `${base} | FPS ${Math.round(fps)}` +
           ` | srvQ ${queueAvg.toFixed(1)}/${queueTarget}` +
@@ -400,6 +406,8 @@ export function startOnline(view, hud, keyboard, feedback, { room, onMe }) {
           ` | tick x${tickScale.toFixed(2)}`
         );
       }
+      default:
+        return "";
     }
   }
 }

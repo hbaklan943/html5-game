@@ -11,8 +11,9 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'unsafe-eval'; connect-src 'self' ws: wss:"
     />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#14160f" />
     <title>Fight!!!</title>
+    <link rel="preload" href="./assets/fonts/saira-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./style.css" />
     <script defer src="./dev_dependencies/stats.min.js"></script>
     <script defer src="./dev_dependencies/init_stats.js"></script>
@@ -21,25 +22,99 @@
     <script type="module" src="./client/main.js"></script>
   </head>
   <body>
+    <!-- in-match HUD -->
     <div class="hud-top">
       <div class="player-card team-blue" id="card-2">
-        <div class="card-name">Mavi <span class="you-tag">SEN</span></div>
-        <div class="hearts"></div>
+        <div class="card-head">
+          <span class="card-name">—</span>
+          <span class="you-tag">SEN</span>
+        </div>
+        <div class="pips"></div>
       </div>
-      <div class="heading">
-        <h1>Fight!!!</h1>
+      <div class="hud-center">
         <p id="status"></p>
-        <button id="mute-button" class="mute-button" type="button" title="Ses (M)">🔊</button>
+        <button id="mute-button" class="icon-button" type="button" title="Ses (M)">🔊</button>
       </div>
       <div class="player-card team-red" id="card-1">
-        <div class="card-name">Kırmızı <span class="you-tag">SEN</span></div>
-        <div class="hearts"></div>
+        <div class="card-head">
+          <span class="you-tag">SEN</span>
+          <span class="card-name">—</span>
+        </div>
+        <div class="pips"></div>
       </div>
     </div>
 
-    <div id="victory-div">
-      <h1 id="victory-p">Mavi/Kirmizi Kazandi</h1>
-      <button id="restart-button">Restart</button>
+    <!-- full-screen overlays; client/ui.js shows one at a time -->
+    <div class="screen" id="screen-menu" hidden>
+      <div class="panel menu-panel">
+        <div class="brand">
+          <span class="brand-kicker" lang="en">1v1 · Online</span>
+          <h1 class="brand-title">FIGHT!!!</h1>
+        </div>
+        <label class="field">
+          <span class="field-label">Çağrı adı</span>
+          <input id="name-input" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Oyuncu" />
+        </label>
+        <button class="btn btn-primary" id="btn-quick" type="button">Hızlı oyun</button>
+        <button class="btn" id="btn-create" type="button">Oda kur</button>
+        <div class="join-row">
+          <input id="code-input" class="code-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="ODA KODU" />
+          <button class="btn" id="btn-join" type="button">Katıl</button>
+        </div>
+        <p class="menu-error" id="menu-error" hidden></p>
+        <button class="btn btn-ghost" id="btn-local" type="button">Aynı klavyede 2 kişi</button>
+      </div>
+    </div>
+
+    <div class="screen" id="screen-lobby" hidden>
+      <div class="panel lobby-panel">
+        <div class="panel-head">
+          <span class="panel-kicker" id="lobby-kicker">Özel oda</span>
+          <h2 class="panel-title" id="lobby-title">Rakip bekleniyor</h2>
+        </div>
+        <div class="room-code-box" id="room-code-box">
+          <span class="field-label">Oda kodu</span>
+          <span class="room-code" id="room-code">-----</span>
+          <button class="btn btn-small" id="btn-copy" type="button">Davet linkini kopyala</button>
+        </div>
+        <ul class="slots">
+          <li class="slot team-blue" data-id="2">
+            <span class="slot-team">Mavi</span>
+            <span class="slot-name">—</span>
+            <span class="slot-state">Boş</span>
+          </li>
+          <li class="slot team-red" data-id="1">
+            <span class="slot-team">Kırmızı</span>
+            <span class="slot-name">—</span>
+            <span class="slot-state">Boş</span>
+          </li>
+        </ul>
+        <button class="btn btn-primary" id="btn-ready" type="button">Hazır</button>
+        <button class="btn btn-ghost" id="btn-leave" type="button">Menüye dön</button>
+      </div>
+    </div>
+
+    <div class="screen screen-clear" id="screen-countdown" hidden>
+      <div class="countdown" id="countdown-number">3</div>
+    </div>
+
+    <div class="screen" id="screen-end" hidden>
+      <div class="panel end-panel">
+        <span class="panel-kicker" id="end-kicker">Maç sonu</span>
+        <h2 class="end-title" id="end-title">Zafer</h2>
+        <p class="end-sub" id="end-sub"></p>
+        <button class="btn btn-primary" id="btn-rematch" type="button">Rövanş</button>
+        <button class="btn btn-ghost" id="btn-end-menu" type="button">Menüye dön</button>
+      </div>
+    </div>
+
+    <div class="screen" id="screen-message" hidden>
+      <div class="panel message-panel">
+        <span class="panel-kicker" id="message-kicker">Bağlantı</span>
+        <h2 class="panel-title" id="message-title">Bağlantı koptu</h2>
+        <p class="end-sub" id="message-text"></p>
+        <button class="btn btn-primary" id="btn-message-menu" type="button">Menüye dön</button>
+      </div>
     </div>
 
     <div class="rotate-hint">Telefonu yan çevir</div>
