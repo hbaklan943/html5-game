@@ -3,13 +3,15 @@
 # Safe to run again: it updates the code and restarts the game.
 #
 #   bash setup.sh
+#   DOMAIN=name.duckdns.org bash setup.sh    # also HTTPS on that domain
 #
 # Installs Node 22, opens the game port in the VM's own firewall, gets the
 # code, and runs the game as a systemd service (starts on boot, restarts on
 # crash). It also installs a timer that checks GitHub every minute and
-# applies new commits on the branch (deploy/update.sh). The cloud provider's
-# firewall (Oracle: Security List) must allow the port too; that part is
-# done in the web console.
+# applies new commits on the branch (deploy/update.sh). With DOMAIN set it
+# puts Caddy in front for HTTPS (automatic Let's Encrypt certificate). The
+# cloud provider's firewall (Oracle: Security List) must allow the ports
+# too; that part is done in the web console.
 set -euo pipefail
 
 REPO="${REPO:-https://github.com/hbaklan943/html5-game-web.git}"
@@ -17,8 +19,34 @@ BRANCH="${BRANCH:-master}"
 PORT="${PORT:-8080}"
 DIR="$HOME/html5-game-web"
 SERVICE=fight
+# HTTPS domain: given once, remembered for later runs
+DOMAIN_FILE="$HOME/.fight-domain"
+DOMAIN="${DOMAIN:-$(cat "$DOMAIN_FILE" 2>/dev/null || true)}"
 
 step() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+
+# Oracle's Ubuntu images ship iptables rules that REJECT everything not
+# explicitly allowed; insert ours before that REJECT line.
+open_port() {
+  local port=$1
+  if sudo iptables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null; then
+    echo "TCP $port already open"
+    return
+  fi
+  local reject_line
+  reject_line=$(sudo iptables -L INPUT --line-numbers -n | awk '/REJECT/ {print $1; exit}')
+  if [ -n "$reject_line" ]; then
+    sudo iptables -I INPUT "$reject_line" -p tcp --dport "$port" -j ACCEPT
+  else
+    sudo iptables -A INPUT -p tcp --dport "$port" -j ACCEPT
+  fi
+  if command -v netfilter-persistent >/dev/null; then
+    sudo netfilter-persistent save
+  else
+    echo "note: netfilter-persistent not found; the rule lasts until reboot"
+  fi
+  echo "TCP $port opened"
+}
 
 # Everything runs inside main(), which bash parses completely before running:
 # this script updates its own file (git reset), and bash would otherwise
@@ -34,24 +62,7 @@ main() {
   command -v git >/dev/null || sudo apt-get install -y git
 
   step "Firewall on the VM: allow TCP $PORT"
-  # Oracle's Ubuntu images ship iptables rules that REJECT everything not
-  # explicitly allowed; insert our rule before that REJECT line.
-  if sudo iptables -C INPUT -p tcp --dport "$PORT" -j ACCEPT 2>/dev/null; then
-    echo "already open"
-  else
-    local reject_line
-    reject_line=$(sudo iptables -L INPUT --line-numbers -n | awk '/REJECT/ {print $1; exit}')
-    if [ -n "$reject_line" ]; then
-      sudo iptables -I INPUT "$reject_line" -p tcp --dport "$PORT" -j ACCEPT
-    else
-      sudo iptables -A INPUT -p tcp --dport "$PORT" -j ACCEPT
-    fi
-    if command -v netfilter-persistent >/dev/null; then
-      sudo netfilter-persistent save
-    else
-      echo "note: netfilter-persistent not found; the rule lasts until reboot"
-    fi
-  fi
+  open_port "$PORT"
 
   step "Code ($BRANCH)"
   if [ -d "$DIR/.git" ]; then
@@ -109,6 +120,32 @@ WantedBy=timers.target
 UNIT
   sudo systemctl daemon-reload
   sudo systemctl enable -q --now $SERVICE-update.timer
+
+  if [ -n "$DOMAIN" ]; then
+    step "HTTPS for $DOMAIN (Caddy, automatic Let's Encrypt certificate)"
+    echo "$DOMAIN" > "$DOMAIN_FILE"
+    if ! command -v caddy >/dev/null; then
+      sudo apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gnupg
+      curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' |
+        sudo gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+      curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' |
+        sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+      sudo apt-get update
+      sudo apt-get install -y caddy
+    fi
+    # Let's Encrypt checks the domain over port 80; Caddy then redirects to https
+    open_port 80
+    open_port 443
+    # Caddy forwards WebSocket upgrades on its own; the game stays on $PORT
+    sudo tee /etc/caddy/Caddyfile >/dev/null <<CADDY
+$DOMAIN {
+	encode gzip
+	reverse_proxy localhost:$PORT
+}
+CADDY
+    sudo systemctl enable -q caddy
+    sudo systemctl reload caddy 2>/dev/null || sudo systemctl restart caddy
+  fi
   sleep 1
 
   step "Check"
@@ -116,9 +153,16 @@ UNIT
     local ip
     ip=$(curl -fsS --max-time 5 https://api.ipify.org || echo "<public-ip>")
     echo "Game server is running."
-    echo "Open: http://$ip:$PORT/?room=TEST"
-    echo "If that does not load from your PC, open TCP $PORT in the provider's"
-    echo "firewall (Oracle: VCN -> Security List -> Ingress rule)."
+    echo "Open: http://$ip:$PORT/"
+    if [ -n "$DOMAIN" ]; then
+      echo "      https://$DOMAIN/   (the first certificate can take a minute)"
+      echo "If https does not load: $DOMAIN must point to $ip, and TCP 80 and 443"
+      echo "must be open in the provider's firewall (Oracle: Security List, ingress rules)."
+      echo "Caddy log: journalctl -u caddy -f"
+    else
+      echo "If that does not load from your PC, open TCP $PORT in the provider's"
+      echo "firewall (Oracle: VCN, Security List, ingress rule)."
+    fi
     echo "Logs: journalctl -u $SERVICE -f"
     echo "Auto-update log: journalctl -u $SERVICE-update -f"
   else

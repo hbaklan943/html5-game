@@ -59,18 +59,20 @@ Elle güncellemek ya da kurulumu tazelemek için: `bash html5-game-web/deploy/se
 
 **Log:** `journalctl -u fight -f` · otomatik güncelleme: `journalctl -u fight-update -f`
 
-## 3. (Sonra) HTTPS
+## 3. HTTPS ve alan adı (ücretsiz: DuckDNS)
 
-Sayfa `http://` ile açıldığı sürece gerek yok. Oyunu HTTPS bir sayfadan (örn. GitHub Pages)
-sunmak istersen tarayıcı `wss://` ister; o zaman Caddy ile otomatik sertifika:
+1. duckdns.org → GitHub/Google ile giriş → bir isim al (örn. `harunfight`) → "current ip"
+   kutusuna sunucunun IP'sini yaz → **update ip**.
+2. Oracle: Security List → Ingress Rules → iki kural daha: kaynak `0.0.0.0/0`, TCP, hedef port
+   **80** ve **443** (8080'i eklediğin gibi).
+3. Sunucuda:
 
 ```bash
-sudo apt-get install -y caddy
-# /etc/caddy/Caddyfile  (domain yoksa ücretsiz: <VM_IP tireli>.sslip.io, örn 1-2-3-4.sslip.io)
-#   oyun.ornek.com {
-#       reverse_proxy localhost:8080
-#   }
-sudo systemctl reload caddy
+DOMAIN=harunfight.duckdns.org bash html5-game-web/deploy/setup.sh
 ```
 
-ve 80/443 portlarını (Security List + iptables) aç.
+Script Caddy'yi kurar, Let's Encrypt sertifikasını otomatik alır (ve yeniler), VM güvenlik
+duvarında 80/443'ü açar. Oyun: `https://harunfight.duckdns.org`. Alan adı hatırlanır, sonraki
+çalıştırmalarda tekrar yazmak gerekmez. Eski `http://IP:8080` adresi de çalışmaya devam eder.
+
+Log: `journalctl -u caddy -f` (sertifika sorunları burada görünür).
