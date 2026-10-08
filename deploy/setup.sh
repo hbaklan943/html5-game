@@ -11,7 +11,7 @@
 set -euo pipefail
 
 REPO="${REPO:-https://github.com/hbaklan943/html5-game-web.git}"
-BRANCH="${BRANCH:-claude/practical-edison-m23lga}"
+BRANCH="${BRANCH:-master}"
 PORT="${PORT:-8080}"
 DIR="$HOME/html5-game-web"
 SERVICE=fight

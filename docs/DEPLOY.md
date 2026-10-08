@@ -39,7 +39,7 @@ ssh -i $HOME\.ssh\oracle.key ubuntu@<VM_IP>
 
 ```bash
 git config --global credential.helper store
-git clone -b claude/practical-edison-m23lga https://github.com/hbaklan943/html5-game-web.git
+git clone https://github.com/hbaklan943/html5-game-web.git
 bash html5-game-web/deploy/setup.sh
 ```
 
