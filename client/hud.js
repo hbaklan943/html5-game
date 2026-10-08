@@ -1,7 +1,8 @@
-import { CONFIG } from "../shared/sim.js";
+import { CONFIG, ALL_PLAYER_IDS } from "../shared/sim.js";
 
 // In-match overlay: player cards (name + one health segment per life),
-// status line, mute button. Blue (player 2) on the left, red (1) on the right.
+// status line, mute button. Blue (2) and yellow (4) on the left, red (1) and
+// green (3) on the right; cards of players not in the room are hidden.
 
 function createCard(id) {
   const card = document.getElementById(`card-${id}`);
@@ -17,8 +18,11 @@ function createCard(id) {
 
   let shown = CONFIG.maxHealth;
   return {
+    // health: lives left; null/undefined: not in this match (card hidden);
+    // 0: eliminated (card dimmed)
     set(health) {
-      card.classList.toggle("absent", health == null);
+      if (card.hidden !== (health == null)) card.hidden = health == null;
+      card.classList.toggle("is-out", health === 0);
       const value = health ?? CONFIG.maxHealth;
       if (value === shown) return;
       pips.forEach((pip, i) => {
@@ -49,7 +53,7 @@ function createCard(id) {
 
 export function createHud() {
   const status = document.getElementById("status");
-  const cards = { 1: createCard(1), 2: createCard(2) };
+  const cards = Object.fromEntries(ALL_PLAYER_IDS.map((id) => [id, createCard(id)]));
 
   return {
     // health: number, or null/undefined when that player is not in the game

@@ -5,10 +5,11 @@ import { cleanName, cleanRoomCode } from "../shared/protocol.js";
 // game modes call the setters below and the UI calls back on button presses.
 
 const NAME_KEY = "fight.name";
-const TEAM = { 1: "Kırmızı", 2: "Mavi" };
+const TEAM = { 1: "Kırmızı", 2: "Mavi", 3: "Yeşil", 4: "Sarı" };
 const ERRORS = {
   not_found: "Bu kodla açık bir oda yok. Kodu kontrol et ya da yeni oda kur.",
   full: "Oda dolu.",
+  in_progress: "Bu odada maç sürüyor. Bitince tekrar dene.",
   bad_code: "Geçerli bir oda kodu gir.",
 };
 
@@ -156,49 +157,55 @@ export function createUi() {
     setTimeout(() => setText($("btn-copy"), "Davet linkini kopyala"), 2000);
   };
 
-  function renderLobby() {
+  // autoStart: quick match, ticks until the countdown starts (0: not running)
+  function renderLobby(autoStart) {
     const players = room?.players ?? [];
+    const max = room?.max ?? 4;
     const me = players.find((p) => p.id === myId);
     readyWanted = !!me?.ready;
     setText($("room-code"), room?.code ?? "-----");
     setHidden($("room-code-box"), !!room?.quick);
-    setText($("lobby-kicker"), room?.quick ? "Hızlı oyun" : "Özel oda");
-    const full = players.length >= 2;
-    setText($("lobby-title"), !full
-      ? room?.quick
-        ? "Rakip aranıyor"
-        : "Rakip bekleniyor"
-      : "Hazır olunca başla");
+    setText($("lobby-kicker"), `${room?.quick ? "Hızlı oyun" : "Özel oda"} · ${players.length}/${max}`);
+    const enough = players.length >= 2;
+    let title;
+    if (!enough) title = room?.quick ? "Rakip aranıyor" : "Oyuncular bekleniyor";
+    else if (room?.quick) title = autoStart > 0 ? `${Math.ceil(autoStart / TICK_RATE)} sn içinde başlıyor` : "Başlıyor";
+    else {
+      const ready = players.filter((p) => p.ready).length;
+      title = ready === players.length ? "Başlıyor" : `Hazır olunca başla (${ready}/${players.length})`;
+    }
+    setText($("lobby-title"), title);
     for (const slot of document.querySelectorAll(".slot")) {
       const id = Number(slot.dataset.id);
       const p = players.find((pl) => pl.id === id);
       slot.classList.toggle("is-empty", !p);
       slot.classList.toggle("is-ready", !!p?.ready);
       setText(slot.querySelector(".slot-name"), p ? p.name + (p.id === myId ? " (sen)" : "") : "Bekleniyor…");
-      setText(slot.querySelector(".slot-state"), !p ? "Boş" : p.ready ? "Hazır" : "Bekliyor");
+      setText(slot.querySelector(".slot-state"), !p ? "Boş" : room?.quick ? "Hazır" : p.ready ? "Hazır" : "Bekliyor");
     }
     const readyBtn = $("btn-ready");
-    setHidden(readyBtn, !full || !!room?.quick);
+    setHidden(readyBtn, !enough || !!room?.quick);
     readyBtn.classList.toggle("is-on", readyWanted);
     setText(readyBtn, readyWanted ? "Hazırım ✓" : "Hazır");
   }
 
   function renderEnd(winner) {
     const players = room?.players ?? [];
-    const other = players.find((p) => p.id !== myId);
+    const others = players.filter((p) => p.id !== myId);
     const me = players.find((p) => p.id === myId);
+    const winnerName = players.find((p) => p.id === winner)?.name ?? TEAM[winner] ?? "Rakip";
     readyWanted = !!me?.ready;
     const won = winner === myId;
     setText($("end-kicker"), "Maç sonu");
     setText($("end-title"), won ? "Zafer" : "Yenilgi");
     $("end-title").classList.toggle("is-loss", !won);
-    let sub = won ? `${other?.name ?? "Rakip"} yenildi.` : `${other?.name ?? "Rakip"} kazandı.`;
-    if (!other) sub = "Rakip oyundan ayrıldı.";
-    else if (other.ready && !readyWanted) sub = `${other.name} rövanş istiyor.`;
-    else if (readyWanted) sub = "Rakibin onayı bekleniyor…";
+    let sub = won ? (others.length > 1 ? "Ayakta kalan son sensin." : `${others[0]?.name ?? "Rakip"} yenildi.`) : `${winnerName} kazandı.`;
+    const wanting = players.filter((p) => p.ready).length;
+    if (!others.length) sub = "Diğer oyuncular ayrıldı.";
+    else if (wanting > 0) sub = `Rövanş: ${wanting}/${players.length} hazır${readyWanted ? ", diğerleri bekleniyor…" : ""}`;
     setText($("end-sub"), sub);
     const btn = $("btn-rematch");
-    setHidden(btn, !other);
+    setHidden(btn, !others.length);
     btn.classList.toggle("is-on", readyWanted);
     setText(btn, readyWanted ? "Rövanş istendi ✓" : "Rövanş");
   }
@@ -234,7 +241,7 @@ export function createUi() {
       return room;
     },
     // called every frame by the online mode with the latest server state
-    update({ phase, winner, countdown }) {
+    update({ phase, winner, countdown, autoStart }) {
       // keep the quit question up while the match runs underneath
       if (confirmOpen && (phase === "playing" || phase === "countdown")) return;
       confirmOpen = false;
@@ -242,7 +249,7 @@ export function createUi() {
         showMessage("Bağlantı", "Sunucuya bağlanılıyor…", "", false);
       } else if (phase === "waiting" || phase === "lobby") {
         show("lobby");
-        renderLobby();
+        renderLobby(autoStart);
       } else if (phase === "countdown") {
         show("countdown");
         renderCountdown(countdown);

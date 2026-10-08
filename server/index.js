@@ -82,11 +82,12 @@ function findRoom(mode, requested) {
     const room = rooms.get(code);
     if (!room) return { error: "not_found" };
     if (room.isFull) return { error: "full" };
+    if (!room.canJoin) return { error: "in_progress" };
     return { room };
   }
   // quick match
   for (const room of rooms.values()) {
-    if (room.isPublic && !room.isFull) return { room };
+    if (room.isPublic && room.canJoin) return { room };
   }
   const room = new Room(randomCode(), true);
   rooms.set(room.code, room);
@@ -149,7 +150,7 @@ wss.on("connection", (ws) => {
       const id = room.nextFreeId();
       ws.send(JSON.stringify({ t: "welcome", id, room: room.code }));
       client = room.addClient(ws, msg.name);
-      console.log(`[room ${room.code}] ${client.name} joined as ${client.id} (${room.clients.size}/2)`);
+      console.log(`[room ${room.code}] ${client.name} joined as ${client.id} (${room.clients.size})`);
     } else if (msg.t === "ready" && client) {
       room.onReady(client, msg.v);
     }
@@ -158,7 +159,7 @@ wss.on("connection", (ws) => {
   ws.on("close", () => {
     if (!room || !client) return;
     room.removeClient(client.id);
-    console.log(`[room ${room.code}] player ${client.id} left (${room.clients.size}/2)`);
+    console.log(`[room ${room.code}] player ${client.id} left (${room.clients.size})`);
     if (room.isEmpty) rooms.delete(room.code);
   });
 });

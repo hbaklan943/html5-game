@@ -1,6 +1,5 @@
 import { planck } from "./planck.js";
-import { createSim, PLAYER_IDS } from "../shared/sim.js";
-import { TICK_RATE } from "../shared/sim.js";
+import { createSim, ALL_PLAYER_IDS, MAX_PLAYERS, TICK_RATE } from "../shared/sim.js";
 import {
   SNAPSHOT_EVERY_TICKS,
   PHASE_WAITING,
@@ -33,15 +32,25 @@ const JITTER_SHRINK_AFTER_TICKS = 300;
 const MAX_EXCESS_QUEUE = 12; // hard cap above target (e.g. a tab resuming after a stall)
 const MAX_REPEAT_TICKS = 6;
 
+const MIN_PLAYERS = 2;
+// quick match: once two players are in, wait this long for more (or until
+// the room is full), then start
+const QUICK_LOBBY_SECONDS = 8;
+// everyone else left after a match: show the result this long, then reopen
+// the room (waiting) so new players can join
+const ALONE_AFTER_MATCH_SECONDS = 5;
+
 export class Room {
-  // isPublic: quick-match room; it starts the countdown as soon as two
-  // players are in. Private rooms wait until both press ready.
+  // isPublic: quick-match room; it starts on its own (see QUICK_LOBBY_SECONDS).
+  // Private rooms start when every player in the room pressed ready.
   constructor(code, isPublic) {
     this.code = code;
     this.isPublic = isPublic;
     this.countdown = 0; // ticks left in PHASE_COUNTDOWN
-    this.sim = createSim(planck);
+    this.autoStart = 0; // quick match: ticks left before the countdown starts
+    this.aloneTicks = 0; // ticks spent alone on the result screen
     this.clients = new Map(); // playerId -> client
+    this.sim = createSim(planck, { playerIds: [] });
     this.phase = PHASE_WAITING;
     this.epoch = 0;
     this.tick = 0; // monotonic, survives sim resets; drives client clocks
@@ -49,15 +58,45 @@ export class Room {
   }
 
   get isFull() {
-    return this.clients.size >= PLAYER_IDS.length;
+    return this.clients.size >= MAX_PLAYERS;
   }
 
   get isEmpty() {
     return this.clients.size === 0;
   }
 
+  // new players only between matches
+  get canJoin() {
+    return !this.isFull && (this.phase === PHASE_WAITING || this.phase === PHASE_LOBBY);
+  }
+
   nextFreeId() {
-    return PLAYER_IDS.find((pid) => !this.clients.has(pid));
+    return ALL_PLAYER_IDS.find((pid) => !this.clients.has(pid));
+  }
+
+  // a fresh simulation with exactly the players in the room, at their spawns
+  rebuildSim() {
+    const ids = [...this.clients.keys()].sort((a, b) => a - b);
+    this.sim = createSim(planck, { playerIds: ids });
+    this.epoch += 1;
+  }
+
+  // waiting (alone) or lobby (enough players), depending on the roster
+  settleRoster() {
+    this.rebuildSim();
+    if (this.clients.size < MIN_PLAYERS) {
+      this.phase = PHASE_WAITING;
+      this.autoStart = 0;
+      for (const c of this.clients.values()) c.ready = false;
+      return;
+    }
+    this.phase = PHASE_LOBBY;
+    if (this.isPublic) {
+      if (this.isFull) this.startCountdown();
+      else if (!this.autoStart) this.autoStart = QUICK_LOBBY_SECONDS * TICK_RATE;
+    } else {
+      this.maybeStart();
+    }
   }
 
   addClient(ws, name) {
@@ -77,32 +116,39 @@ export class Room {
       ticksSinceStarve: 0,
     };
     this.clients.set(id, client);
-    if (this.isFull) this.enterLobby();
+    this.settleRoster();
     this.broadcastRoom();
     return client;
   }
 
   removeClient(id) {
     this.clients.delete(id);
-    this.phase = PHASE_WAITING;
-    for (const c of this.clients.values()) c.ready = false;
-    this.sim.reset();
-    this.epoch += 1;
+    const tooFew = this.clients.size < MIN_PLAYERS;
+    if (this.phase === PHASE_PLAYING && !tooFew) {
+      // the match goes on without them (it may also have just been decided)
+      this.pushEvents(this.sim.removePlayer(id));
+      if (this.sim.winner) this.phase = PHASE_ENDED;
+    } else if (this.phase === PHASE_PLAYING && tooFew) {
+      // last opponent left: the remaining player wins
+      this.pushEvents(this.sim.removePlayer(id));
+      this.phase = this.sim.winner ? PHASE_ENDED : PHASE_WAITING;
+      if (this.phase === PHASE_WAITING) this.settleRoster();
+    } else if (this.phase === PHASE_COUNTDOWN && !tooFew) {
+      this.sim.removePlayer(id);
+    } else if (this.phase === PHASE_ENDED && !tooFew) {
+      this.maybeStart(); // everyone left may already want a rematch
+    } else {
+      this.settleRoster();
+    }
     this.broadcastRoom();
-  }
-
-  enterLobby() {
-    for (const c of this.clients.values()) c.ready = false;
-    this.phase = PHASE_LOBBY;
-    if (this.isPublic) this.startCountdown();
   }
 
   // players back at their spawns, frozen, while the countdown runs
   startCountdown() {
-    this.sim.reset();
-    this.epoch += 1;
+    this.rebuildSim();
     this.phase = PHASE_COUNTDOWN;
     this.countdown = COUNTDOWN_SECONDS * TICK_RATE;
+    this.autoStart = 0;
     for (const c of this.clients.values()) {
       c.bits = 0;
       c.repeatTicks = 0;
@@ -110,12 +156,26 @@ export class Room {
     }
   }
 
+  // lobby (private room) or after a match (rematch): start when all agree
+  maybeStart() {
+    if (this.phase !== PHASE_LOBBY && this.phase !== PHASE_ENDED) return;
+    if (this.clients.size < MIN_PLAYERS) return;
+    if ([...this.clients.values()].every((c) => c.ready)) this.startCountdown();
+  }
+
   // lobby: ready to start; after a match: wants a rematch
   onReady(client, value) {
     if (this.phase !== PHASE_LOBBY && this.phase !== PHASE_ENDED) return;
     client.ready = !!value;
-    if (this.isFull && [...this.clients.values()].every((c) => c.ready)) this.startCountdown();
+    this.maybeStart();
     this.broadcastRoom();
+  }
+
+  pushEvents(events) {
+    for (const e of events) {
+      const enc = encodeEvent(e);
+      if (enc) this.events.push(enc);
+    }
   }
 
   broadcastRoom() {
@@ -124,6 +184,7 @@ export class Room {
       code: this.code,
       quick: this.isPublic,
       phase: this.phase,
+      max: MAX_PLAYERS,
       players: [...this.clients.values()].map((c) => ({ id: c.id, name: c.name, ready: c.ready })),
     });
     for (const c of this.clients.values()) {
@@ -171,7 +232,23 @@ export class Room {
 
   update() {
     this.tick += 1;
-    if (this.phase === PHASE_COUNTDOWN) {
+    if (this.phase === PHASE_ENDED && this.clients.size < MIN_PLAYERS) {
+      this.aloneTicks += 1;
+      if (this.aloneTicks >= ALONE_AFTER_MATCH_SECONDS * TICK_RATE) {
+        this.aloneTicks = 0;
+        this.settleRoster();
+        this.broadcastRoom();
+      }
+    } else {
+      this.aloneTicks = 0;
+    }
+    if (this.phase === PHASE_LOBBY && this.autoStart > 0) {
+      this.autoStart -= 1;
+      if (this.autoStart === 0) {
+        this.startCountdown();
+        this.broadcastRoom();
+      }
+    } else if (this.phase === PHASE_COUNTDOWN) {
       this.countdown -= 1;
       if (this.countdown <= 0) {
         this.phase = PHASE_PLAYING;
@@ -184,10 +261,7 @@ export class Room {
         inputs[c.id] = this.nextInput(c);
         seqs[c.id] = c.ack;
       }
-      for (const e of this.sim.step(inputs, seqs)) {
-        const enc = encodeEvent(e);
-        if (enc) this.events.push(enc);
-      }
+      this.pushEvents(this.sim.step(inputs, seqs));
       if (this.sim.winner) {
         this.phase = PHASE_ENDED;
         this.broadcastRoom();
@@ -197,11 +271,9 @@ export class Room {
   }
 
   broadcastSnapshot() {
-    const players = PLAYER_IDS.filter((id) => this.clients.has(id)).map((id) =>
-    {
-      const c = this.clients.get(id);
-      return encodePlayer(this.sim.getPlayerState(id), c.ack, c.queueAtTick, c.jitterBuffer);
-    });
+    const players = [...this.clients.values()]
+      .filter((c) => this.sim.players.has(c.id))
+      .map((c) => encodePlayer(this.sim.getPlayerState(c.id), c.ack, c.queueAtTick, c.jitterBuffer));
     const msg = JSON.stringify({
       t: "snap",
       tick: this.tick,
@@ -209,6 +281,7 @@ export class Room {
       epoch: this.epoch,
       winner: this.sim.winner,
       cd: this.phase === PHASE_COUNTDOWN ? this.countdown : 0,
+      as: this.phase === PHASE_LOBBY ? this.autoStart : 0, // quick match auto-start, ticks
       players,
       bullets: this.sim.bullets.map(encodeBullet),
       ev: this.events,

@@ -10,9 +10,9 @@
 //   { t: "ping", c: clientTimeMs }
 // server -> client
 //   { t: "welcome", id, room }
-//   { t: "room", code, quick, phase, players: [{ id, name, ready }] }   on any change
-//   { t: "error", code: "not_found" | "full" | "bad_code" }
-//   { t: "snap", tick, phase, epoch, winner, cd, players: [...], bullets: [...],
+//   { t: "room", code, quick, phase, max, players: [{ id, name, ready }] }   on any change
+//   { t: "error", code: "not_found" | "full" | "in_progress" | "bad_code" }
+//   { t: "snap", tick, phase, epoch, winner, cd, as, players: [...], bullets: [...],
 //     ev: [...] }                              sim events since the last snapshot
 //                                             (encodeEvent), for sounds/effects
 //   { t: "pong", c }
@@ -22,7 +22,7 @@ export const MAX_INPUT_BITS = 31;
 export const MAX_INPUTS_PER_MESSAGE = 20;
 
 export const PHASE_WAITING = "waiting"; // one player in the room
-export const PHASE_LOBBY = "lobby"; // two players, waiting for both to be ready
+export const PHASE_LOBBY = "lobby"; // 2-4 players; private: all ready, quick: short timer
 export const PHASE_COUNTDOWN = "countdown"; // cd = ticks until the round starts
 export const PHASE_PLAYING = "playing";
 export const PHASE_ENDED = "ended"; // ready = wants a rematch
@@ -65,6 +65,7 @@ export function encodePlayer(s, ack, queue, target) {
     ack,
     queue,
     target,
+    s.eliminated ? 1 : 0,
   ];
 }
 
@@ -86,6 +87,7 @@ export function decodePlayer(a) {
     ack: a[13],
     queue: a[14],
     queueTarget: a[15],
+    eliminated: a[16] === 1,
   };
 }
 

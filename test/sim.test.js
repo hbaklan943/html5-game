@@ -215,3 +215,45 @@ test("protocol: events survive encode/decode", async () => {
     for (const [k, v] of Object.entries(e)) assert.ok(Math.abs((back[k] - v) || 0) < 0.01 || back[k] === v, `${e.type}.${k}`);
   }
 });
+
+test("4 players: eliminated players drop out, last one standing wins", async () => {
+  const { ALL_PLAYER_IDS } = await import("../shared/sim.js");
+  const sim = createSim(planck, { playerIds: ALL_PLAYER_IDS });
+  run(sim, 120);
+  for (const id of ALL_PLAYER_IDS) assert.ok(sim.getPlayerState(id).onGround, `player ${id} landed on a platform`);
+  // players 1, 2 and 3 keep dropping through the floor; 4 stands still
+  const order = [];
+  for (let i = 0; i < f(4000) && !sim.winner; i++) {
+    for (const e of sim.step({ 1: IN_DOWN, 2: IN_DOWN, 3: IN_DOWN })) {
+      if (e.type === "death" && sim.getPlayerState(e.target).eliminated) order.push(e.target);
+    }
+  }
+  assert.equal(sim.winner, 4);
+  assert.equal(order.length, 3);
+  assert.equal(sim.getPlayerState(4).eliminated, false);
+  // an eliminated player is out of the world: bullets pass through
+  sim.reset();
+  assert.ok(ALL_PLAYER_IDS.every((id) => !sim.getPlayerState(id).eliminated));
+});
+
+test("bullets ignore eliminated players", () => {
+  const sim = createSim(planck, { playerIds: [1, 2, 3] });
+  run(sim, 120);
+  sim.setPlayerState({ ...sim.getPlayerState(2), x: 19, y: 11.5, vx: 0, vy: 0, dir: true });
+  sim.setPlayerState({ ...sim.getPlayerState(1), x: 23, y: 11.5, vx: 0, vy: 0, health: 0, eliminated: true });
+  sim.setPlayerState({ ...sim.getPlayerState(3), x: 15, y: 7.5, vx: 0, vy: 0 }); // out of the line of fire
+  sim.step({ 2: IN_SHOOT });
+  let hits = 0;
+  for (let i = 0; i < f(60); i++) hits += sim.step({}).filter((e) => e.type === "hit").length;
+  assert.equal(hits, 0);
+});
+
+test("a player leaving mid-match can decide the winner", () => {
+  const sim = createSim(planck, { playerIds: [1, 2, 3] });
+  run(sim, 60);
+  assert.deepEqual(sim.removePlayer(3), []); // two left: match goes on
+  assert.equal(sim.winner, 0);
+  const ev = sim.removePlayer(1);
+  assert.equal(sim.winner, 2);
+  assert.ok(ev.some((e) => e.type === "win" && e.winner === 2));
+});
