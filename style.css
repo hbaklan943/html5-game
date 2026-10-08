@@ -838,3 +838,10 @@ body.is-touch.in-match .touch {
     height: 34px;
   }
 }
+
+/* buttons still click on fast taps, but a double tap never zooms (iPhone) */
+button,
+input,
+a {
+  touch-action: manipulation;
+}
