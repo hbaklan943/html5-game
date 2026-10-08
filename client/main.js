@@ -39,6 +39,23 @@ if (typeof stats !== "undefined") {
   view.app.ticker.add(() => showStats && stats.update());
 }
 
+// iPhone Safari ignores user-scalable=no and touch-action on the page, so a
+// double tap on empty space zooms in. Swallow the second tap of a double tap
+// (not on buttons/inputs, so fast taps there still click) and pinch gestures.
+let lastTouchEnd = 0;
+document.addEventListener(
+  "touchend",
+  (e) => {
+    const now = e.timeStamp;
+    const interactive = e.target.closest?.("button, input, a, .tbtn");
+    if (now - lastTouchEnd < 350 && !interactive) e.preventDefault();
+    lastTouchEnd = now;
+  },
+  { passive: false },
+);
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+document.addEventListener("dblclick", (e) => e.preventDefault());
+
 const ui = createUi();
 const touch = isTouchDevice();
 if (touch) createFullscreenButton();
