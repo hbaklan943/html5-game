@@ -68,8 +68,12 @@ export function createHud() {
     // speaker button + M key
     bindMute(sfx) {
       const button = document.getElementById("mute-button");
+      // small single-colour speaker icon (emoji render big and colourful on phones)
+      const SPEAKER = '<path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor" stroke="none"/>';
+      const WAVES = '<path d="M11 5.5c1 .8 1 4.2 0 5M12.8 3.8c2 1.8 2 6.6 0 8.4"/>';
+      const CROSS = '<path d="M11 6l4 4M15 6l-4 4"/>';
       const render = (muted) => {
-        button.textContent = muted ? "🔇" : "🔊";
+        button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${SPEAKER}${muted ? CROSS : WAVES}</svg>`;
         button.title = muted ? "Sesi aç (M)" : "Sesi kapat (M)";
       };
       render(sfx.muted);

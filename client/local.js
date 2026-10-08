@@ -12,6 +12,11 @@ export function startLocal(view, hud, keyboard, feedback, ui) {
   let endShown = false;
 
   ui.hideAll();
+  ui.bindRoom({
+    ready: () => {},
+    leave: () => (location.href = location.pathname),
+    quitText: "Maç biter, menüye dönülür.",
+  });
   hud.setName(1, "Kırmızı");
   hud.setName(2, "Mavi");
   hud.setStatus("Kırmızı: oklar + shift · Mavi: WASD + boşluk");
