@@ -1,57 +1,75 @@
 # Fight!!!
 
-Gun Mayhem tarzı 2D platform/dövüş oyunu. Fizik: planck.js, render: pixi.js.
-Online multiplayer: authoritative Node.js sunucusu + client-side prediction.
+2D platform dövüş oyunu. Fizik: planck.js · Render: pixi.js · Online: Node.js WebSocket sunucusu.
 
-## Çalıştırma (kendi bilgisayarında)
+**Oyna → https://fight3.duckdns.org/**
 
-Gerekli: Node.js 18+ (önerilen 22).
+---
+
+## Özellikler
+
+- **2–4 oyuncu online** ya da **aynı klavyede 2 kişi** (sunucu gerekmez)
+- Authoritative sunucu + client-side prediction + interpolation
+- Menü, lobi, geri sayım, maç sonu ve rövanş ekranları
+- Ses efektleri (Web Audio, dosya yok; tamamen kodda sentezlenir)
+- Dokunmatik kontroller (telefon/tablet)
+- Hızlı oyun (açık odaya katıl) veya özel oda (davet linki)
+
+---
+
+## Oyna
+
+| Mod | Nasıl |
+|-----|-------|
+| **Hızlı oyun** | `https://fight3.duckdns.org/` → Hızlı Oyun |
+| **Özel oda** | Oda Kur → Davet linkini arkadaşına at |
+| **Katıl** | Davet linkine tıkla ya da kodu gir |
+| **Aynı klavyede** | Hızlı Oyun menüsünde "Aynı Klavyede" (masaüstü) |
+
+Odalar 2–4 kişilik; herkes herkese karşı. Canı biten elenip izlemeye geçer, ayakta kalan son oyuncu kazanır. Maç ortasında çıkan oyuncu elenmiş sayılır. Maç sonunda herkes Rövanş derse yeni geri sayım başlar.
+
+---
+
+## Kontroller
+
+| | Kırmızı (online) | Mavi (local) | Ortak (online) |
+|---|---|---|---|
+| Hareket | ← → veya A D | ← → | |
+| Zıpla | ↑ veya W | ↑ | |
+| Aşağı | ↓ veya S | ↓ | |
+| Ateş | Shift / Space / J | Shift | |
+
+Telefon: sol tarafta ◀ ▶, sağ tarafta ATEŞ / ▲ zıpla / ▼ aşağı (çok parmak destekli).  
+Android'de "Tam Ekran" butonu tarayıcı çubuklarını gizler.  
+Ses: **M** tuşu veya üstteki 🔊 butonu (tarayıcı tercihi hatırlar).  
+Çıkış / duraklat: **Escape**.
+
+---
+
+## Yerel geliştirme
 
 ```bash
 npm install
-npm start            # http://localhost:8080
+npm start        # → http://localhost:8080
 ```
 
-Odalar 2-4 kişilik, herkes herkese karşı: canı biten elenir (izlemeye geçer), ayakta kalan
-son oyuncu kazanır. Maç ortasında çıkan oyuncu elenmiş sayılır, maç diğerleri için sürer.
+Node.js 18+ gerekli (22 önerilir).
 
-Açılışta menü gelir:
-- **Hızlı oyun:** açık bir odaya katılır. İki kişi olunca 8 saniye daha oyuncu beklenir
-  (oda 4 kişi dolarsa hemen), sonra 3 saniyelik geri sayımla başlar.
-- **Oda kur:** 5 haneli bir kod üretir; lobideki "Davet linkini kopyala" ile arkadaşlarına at.
-  En az iki kişiyle, odadaki herkes "Hazır"a basınca başlar. Başlamış maça katılınamaz.
-- **Katıl:** kodu girip özel odaya katıl. Davet linki (`?room=KOD`) kodu kendiliğinden doldurur.
-- **Aynı klavyede 2 kişi** (masaüstünde): sunucusuz local mod; doğrudan `?local` ile de açılır.
-
-Maç sonunda odadaki herkes "Rövanş" derse yeni geri sayım başlar.
-
-Kontroller (online): ok tuşları **veya** WASD; ateş: Shift / Space / J; aşağı tuşu: platformdan in.
-Local: Kırmızı = oklar + Shift, Mavi = WASD + Space.
-
-Ses: **M** tuşu ya da üstteki 🔊 butonu ile aç/kapat (tarayıcı hatırlar).
-
-Telefon/tablet: ekranda butonlar çıkar (sol: ◀ ▶, sağ: ATEŞ, ▲ zıpla, ▼ aşağı). Birden fazla parmak
-aynı anda çalışır, parmak ◀ ile ▶ arasında kaydırılabilir. Yatay tut; Android'de "Tam ekran"
-butonu tarayıcı çubuklarını gizler. Masaüstünde butonları denemek için `?touch`.
-
-### Gecikmeyi test etmek
-
-Localhost'ta ping ~0 olduğu için netcode'u hissetmezsin. Yapay gecikme:
+### Yapay gecikme ekle (netcode test)
 
 ```bash
-LAG_MS=150 JITTER_MS=20 npm start                 # macOS / Linux
-$env:LAG_MS=150; $env:JITTER_MS=20; npm start      # Windows PowerShell
+# macOS / Linux
+LAG_MS=150 JITTER_MS=20 npm start
+
+# Windows PowerShell
+$env:LAG_MS=150; $env:JITTER_MS=20; npm start
 ```
 
-Oyunda **F3** (ya da URL'de `?debug`): FPS, ping, sunucudaki input kuyruğu (`srvQ`),
-rakibin kaç ms geriden çizildiği (`interp`) ve tick hızı ayarı (`tick x1.00`).
-`NET_DEBUG=1` sunucu logunda input kuyruğunun boşaldığı anları gösterir.
-Tarayıcı konsolunda `__net.state` istemcinin ağ durumunu gösterir.
-Zayıf cihazda `?res=0.5` daha düşük çözünürlükte render eder.
+### Debug modu
 
-Not: sunucuyu Windows'ta çalıştırırken Node bir CPU çekirdeğinin bir kısmını kullanır;
-Windows'un zamanlayıcısı ~15 ms adımla çalıştığı için tick'leri zamanında atabilmek
-için kısa bekleme döngüsü kullanılıyor. Linux'ta (Oracle) bu olmaz.
+URL'ye `?debug` ekle veya oyun içinde **F3**: FPS, ping, sunucu input kuyruğu (`srvQ`), interpolasyon gecikmesi ve tick hızı görünür.  
+Tarayıcı konsolunda `__net.state` ağ durumunu, `__fx` efekt sistemini gösterir.  
+Düşük cihaz: `?res=0.5` ile yarı çözünürlükte render et.
 
 ### Testler
 
@@ -59,41 +77,38 @@ için kısa bekleme döngüsü kullanılıyor. Linux'ta (Oracle) bu olmaz.
 npm test
 ```
 
+---
+
 ## Mimari
 
 ```
-shared/sim.js        Oyun simülasyonu: fizik, kurallar. DOM/PIXI yok, sabit adım (TICK_RATE, 120 Hz).
-                     Sabitler saniye cinsinden; tick hızı değişince oyunun hissi değişmez.
+shared/sim.js        Oyun simülasyonu: fizik, kurallar. DOM/PIXI yok, sabit adım (120 Hz).
                      Hem tarayıcıda hem sunucuda aynı dosya çalışır.
-shared/protocol.js   Mesaj formatı (JSON) ve snapshot encode/decode.
-server/index.js      HTTP (statik dosyalar) + WebSocket + sabit adımlı oyun döngüsü + oda eşleştirme.
+shared/protocol.js   Snapshot encode/decode, mesaj formatı (JSON).
+server/index.js      HTTP (statik dosyalar) + WebSocket + oda eşleştirme + oyun döngüsü.
 server/room.js       Bir maç: input kuyrukları, sim, her tick snapshot yayını.
-client/main.js       Giriş noktası; ?local / online seçimi.
-client/online.js     Prediction + reconciliation (kendi karakterin), interpolation (rakip), ghost mermiler.
+client/main.js       Giriş noktası; menü, local/online seçimi.
+client/online.js     Prediction + reconciliation (kendi karakter), interpolation (rakip).
 client/local.js      Aynı klavyede 2 kişi.
-client/view.js       Pixi render + kamera (sadece çizer, oyun mantığı yok).
-client/hud.js        Can, durum yazısı, kazanan ekranı.
-client/input.js      Klavye → input bitmask.
+client/view.js       Pixi render + kamera.
+client/hud.js        Can barları, durum yazısı.
 client/ui.js         Menü, lobi, geri sayım, maç sonu ekranları (DOM).
-client/touch.js      Dokunmatik butonlar (klavyede sanal tuşlara basar, ayrı input yolu yok).
-client/feedback.js   Oyun olayları (atış, isabet, zıplama, iniş, ölüm) → ses + görsel efekt.
-client/sfx.js        Sesler, Web Audio ile kodda sentezlenir (dosya yok).
+client/input.js      Klavye → input bitmask.
+client/touch.js      Dokunmatik butonlar.
+client/sfx.js        Ses sentezi (Web Audio).
+client/feedback.js   Oyun olayları (atış, isabet, ölüm) → ses + görsel efekt.
 ```
 
-Akış: istemci her tick'te (ekran karesinden bağımsız, ~4 ms'lik zamanlayıcıyla) input'unu
-numaralandırıp (`seq`) hemen gönderir ve aynı input'u kendi yerel sim'ine uygular (prediction).
-Sunucu her tick her oyuncunun sıradaki input'unu işler, durumu yayınlar ve her oyuncu için
-en son işlediği `seq`'i (ack) ve kuyruğunda kaç input beklediğini bildirir.
-İstemci snapshot gelince kendi karakterini sunucu durumuna çeker, onaylanmamış input'ları
-tekrar oynatır (reconciliation); küçük farklar görsel olarak yumuşatılır. Sunucu kuyruğu
-hedeften uzunsa istemci tick hızını birkaç % yavaşlatır, kısaysa hızlandırır (time dilation),
-böylece input'lar sunucuda gereksiz beklemez.
-Rakip, ölçülen paket jitter'ı kadar geriden (yerel ağda birkaç ms) interpolasyonla çizilir;
-snapshot gecikirse en fazla 50 ms ileri tahmin edilir.
+### Netcode özeti
 
-Gecikme (ölçülen, localhost, 60 Hz ekran): kendi karakterin tuşa basıştan ~5 ms sonra,
-rakibin ekranında ~17-33 ms sonra hareket eder (fark çoğunlukla ekranın kare süresi).
+İstemci her tick'te (120 Hz, ekran karesinden bağımsız) input'unu numaralandırıp sunucuya gönderir ve aynı anda kendi yerel sim'ine uygular (prediction). Sunucu snapshot ile birlikte en son işlediği `seq`'i (ack) döndürür; istemci kendi sim'ini sunucu durumuna çekip onaylanmamış input'ları tekrar oynatır (reconciliation). Küçük farklar yumuşatılır, büyük farklar anında düzeltilir.
 
-Canlı sunucu: **https://fight3.duckdns.org/**
+Rakip, ölçülen paket jitter'ı kadar geriden interpolasyonla çizilir; snapshot gecikirse en fazla 50 ms ileri tahmin edilir. Sunucu input kuyruğu hedeften uzunsa istemci tick hızını birkaç % yavaşlatır (time dilation).
 
-Sunucuya kurulum: [docs/DEPLOY.md](docs/DEPLOY.md)
+Gecikme (localhost, 60 Hz ekran): kendi karakter tuşa basıştan ~5 ms sonra, rakibin ekranında ~17–33 ms sonra hareket eder.
+
+---
+
+## Sunucuya kurulum
+
+Bkz. [docs/DEPLOY.md](docs/DEPLOY.md) — Oracle Cloud Always Free VM üzerine tek komutla kurulum, otomatik güncelleme ve HTTPS (DuckDNS + Caddy).
