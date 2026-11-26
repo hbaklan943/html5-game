@@ -94,4 +94,6 @@ snapshot gecikirse en fazla 50 ms ileri tahmin edilir.
 Gecikme (ölçülen, localhost, 60 Hz ekran): kendi karakterin tuşa basıştan ~5 ms sonra,
 rakibin ekranında ~17-33 ms sonra hareket eder (fark çoğunlukla ekranın kare süresi).
 
+Canlı sunucu: **https://fight3.duckdns.org/**
+
 Sunucuya kurulum: [docs/DEPLOY.md](docs/DEPLOY.md)
