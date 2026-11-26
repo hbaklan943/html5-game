@@ -1,61 +1,60 @@
 # Fight!!!
 
-2D platform dövüş oyunu. Fizik: planck.js · Render: pixi.js · Online: Node.js WebSocket sunucusu.
+2D platform fighting game. Physics: planck.js · Rendering: pixi.js · Online: authoritative Node.js WebSocket server.
 
-**Oyna → https://fight3.duckdns.org/**
-
----
-
-## Özellikler
-
-- **2–4 oyuncu online** ya da **aynı klavyede 2 kişi** (sunucu gerekmez)
-- Authoritative sunucu + client-side prediction + interpolation
-- Menü, lobi, geri sayım, maç sonu ve rövanş ekranları
-- Ses efektleri (Web Audio, dosya yok; tamamen kodda sentezlenir)
-- Dokunmatik kontroller (telefon/tablet)
-- Hızlı oyun (açık odaya katıl) veya özel oda (davet linki)
+**Play → https://fight3.duckdns.org/**
 
 ---
 
-## Oyna
+## Features
 
-| Mod | Nasıl |
-|-----|-------|
-| **Hızlı oyun** | `https://fight3.duckdns.org/` → Hızlı Oyun |
-| **Özel oda** | Oda Kur → Davet linkini arkadaşına at |
-| **Katıl** | Davet linkine tıkla ya da kodu gir |
-| **Aynı klavyede** | Hızlı Oyun menüsünde "Aynı Klavyede" (masaüstü) |
-
-Odalar 2–4 kişilik; herkes herkese karşı. Canı biten elenip izlemeye geçer, ayakta kalan son oyuncu kazanır. Maç ortasında çıkan oyuncu elenmiş sayılır. Maç sonunda herkes Rövanş derse yeni geri sayım başlar.
+- **2–4 player online** or **2 players on the same keyboard** (no server needed)
+- Authoritative server + client-side prediction + interpolation
+- Menu, lobby, countdown, end-of-match and rematch screens
+- Sound effects (Web Audio, synthesised in code — no audio files)
+- Touch controls (phone/tablet)
+- Quick match (join any open room) or private room (invite link)
 
 ---
 
-## Kontroller
+## Play
 
-| | Kırmızı (online) | Mavi (local) | Ortak (online) |
+| Mode | How |
+|------|-----|
+| **Quick match** | `https://fight3.duckdns.org/` → Quick Match |
+| **Private room** | Create Room → share the invite link |
+| **Join** | Click the invite link or enter the room code |
+| **Same keyboard** | "Same Keyboard" button in the menu (desktop only) |
+
+Rooms hold 2–4 players; everyone fights everyone. Eliminated players spectate; the last one standing wins. A player who leaves mid-match counts as eliminated. After a match everyone can vote for a rematch.
+
+---
+
+## Controls
+
+| | Red (online) | Blue (local) | Shared (online) |
 |---|---|---|---|
-| Hareket | ← → veya A D | ← → | |
-| Zıpla | ↑ veya W | ↑ | |
-| Aşağı | ↓ veya S | ↓ | |
-| Ateş | Shift / Space / J | Shift | |
+| Move | ← → or A D | ← → | |
+| Jump | ↑ or W | ↑ | |
+| Drop down | ↓ or S | ↓ | |
+| Shoot | Shift / Space / J | Shift | |
 
-Telefon: sol tarafta ◀ ▶, sağ tarafta ATEŞ / ▲ zıpla / ▼ aşağı (çok parmak destekli).  
-Android'de "Tam Ekran" butonu tarayıcı çubuklarını gizler.  
-Ses: **M** tuşu veya üstteki 🔊 butonu (tarayıcı tercihi hatırlar).  
-Çıkış / duraklat: **Escape**.
+Phone: left side ◀ ▶, right side SHOOT / ▲ jump / ▼ drop (multi-touch).  
+Sound: **M** key or the 🔊 button (browser remembers your preference).  
+Quit / pause during a match: **Escape**.
 
 ---
 
-## Yerel geliştirme
+## Run locally
 
 ```bash
 npm install
 npm start        # → http://localhost:8080
 ```
 
-Node.js 18+ gerekli (22 önerilir).
+Requires Node.js 18+ (22 recommended).
 
-### Yapay gecikme ekle (netcode test)
+### Simulate network lag (netcode testing)
 
 ```bash
 # macOS / Linux
@@ -65,13 +64,13 @@ LAG_MS=150 JITTER_MS=20 npm start
 $env:LAG_MS=150; $env:JITTER_MS=20; npm start
 ```
 
-### Debug modu
+### Debug mode
 
-URL'ye `?debug` ekle veya oyun içinde **F3**: FPS, ping, sunucu input kuyruğu (`srvQ`), interpolasyon gecikmesi ve tick hızı görünür.  
-Tarayıcı konsolunda `__net.state` ağ durumunu, `__fx` efekt sistemini gösterir.  
-Düşük cihaz: `?res=0.5` ile yarı çözünürlükte render et.
+Add `?debug` to the URL or press **F3** in-game: shows FPS, ping, server input queue (`srvQ`), interpolation delay and tick rate multiplier.  
+Browser console: `__net.state` for network state, `__fx` to trigger effects manually.  
+Low-end device: `?res=0.5` renders at half resolution.
 
-### Testler
+### Tests
 
 ```bash
 npm test
@@ -79,36 +78,36 @@ npm test
 
 ---
 
-## Mimari
+## Architecture
 
 ```
-shared/sim.js        Oyun simülasyonu: fizik, kurallar. DOM/PIXI yok, sabit adım (120 Hz).
-                     Hem tarayıcıda hem sunucuda aynı dosya çalışır.
-shared/protocol.js   Snapshot encode/decode, mesaj formatı (JSON).
-server/index.js      HTTP (statik dosyalar) + WebSocket + oda eşleştirme + oyun döngüsü.
-server/room.js       Bir maç: input kuyrukları, sim, her tick snapshot yayını.
-client/main.js       Giriş noktası; menü, local/online seçimi.
-client/online.js     Prediction + reconciliation (kendi karakter), interpolation (rakip).
-client/local.js      Aynı klavyede 2 kişi.
-client/view.js       Pixi render + kamera.
-client/hud.js        Can barları, durum yazısı.
-client/ui.js         Menü, lobi, geri sayım, maç sonu ekranları (DOM).
-client/input.js      Klavye → input bitmask.
-client/touch.js      Dokunmatik butonlar.
-client/sfx.js        Ses sentezi (Web Audio).
-client/feedback.js   Oyun olayları (atış, isabet, ölüm) → ses + görsel efekt.
+shared/sim.js        Game simulation: physics, rules. No DOM/PIXI, fixed timestep (120 Hz).
+                     Runs unchanged in both the browser and Node.
+shared/protocol.js   Snapshot encode/decode, message format (JSON).
+server/index.js      HTTP (static files) + WebSocket + matchmaking + game loop.
+server/room.js       One match: input queues, sim, snapshot broadcast every tick.
+client/main.js       Entry point; menu, local/online routing.
+client/online.js     Prediction + reconciliation (own player), interpolation (opponents).
+client/local.js      Two players on one keyboard.
+client/view.js       Pixi rendering + camera.
+client/hud.js        Health bars, status line.
+client/ui.js         Menu, lobby, countdown, end-of-match screens (DOM).
+client/input.js      Keyboard → input bitmask.
+client/touch.js      On-screen buttons (phone/tablet).
+client/sfx.js        Sound synthesis (Web Audio).
+client/feedback.js   Game events (shot, hit, death) → sound + visual feedback.
 ```
 
-### Netcode özeti
+### Netcode
 
-İstemci her tick'te (120 Hz, ekran karesinden bağımsız) input'unu numaralandırıp sunucuya gönderir ve aynı anda kendi yerel sim'ine uygular (prediction). Sunucu snapshot ile birlikte en son işlediği `seq`'i (ack) döndürür; istemci kendi sim'ini sunucu durumuna çekip onaylanmamış input'ları tekrar oynatır (reconciliation). Küçük farklar yumuşatılır, büyük farklar anında düzeltilir.
+The client sends a numbered input to the server every tick (120 Hz, independent of frame rate) and applies it to a local one-player sim immediately (prediction). The server echoes the last processed sequence number (`ack`) in every snapshot; the client resets its sim to the server state at that tick and replays unacknowledged inputs on top (reconciliation). Small discrepancies are smoothed, large ones are snapped.
 
-Rakip, ölçülen paket jitter'ı kadar geriden interpolasyonla çizilir; snapshot gecikirse en fazla 50 ms ileri tahmin edilir. Sunucu input kuyruğu hedeften uzunsa istemci tick hızını birkaç % yavaşlatır (time dilation).
+Opponents are drawn slightly in the past using measured snapshot jitter as the delay; if a snapshot is late the opponent is extrapolated for up to 50 ms. When the server input queue is too long the client slows its tick rate by a few percent to drain it (time dilation).
 
-Gecikme (localhost, 60 Hz ekran): kendi karakter tuşa basıştan ~5 ms sonra, rakibin ekranında ~17–33 ms sonra hareket eder.
+Measured latency (localhost, 60 Hz display): own character moves ~5 ms after a keypress; opponent sees it ~17–33 ms later (mostly one frame).
 
 ---
 
-## Sunucuya kurulum
+## Server setup
 
-Bkz. [docs/DEPLOY.md](docs/DEPLOY.md) — Oracle Cloud Always Free VM üzerine tek komutla kurulum, otomatik güncelleme ve HTTPS (DuckDNS + Caddy).
+See [docs/DEPLOY.md](docs/DEPLOY.md) — single-command deployment to an Oracle Cloud Always Free VM, with automatic updates and HTTPS (DuckDNS + Caddy).
